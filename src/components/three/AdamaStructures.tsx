@@ -93,7 +93,7 @@ const LabelSprite: React.FC<{
     };
   }, [texture]);
 
-  const scale: [number, number, number] = compact ? [4.9, 0.88, 1] : [7.2, 1.52, 1];
+  const scale: [number, number, number] = compact ? [5.0, 0.9, 1] : [7.2, 1.52, 1];
 
   return (
     <sprite position={[0, positionY, 0]} scale={scale} renderOrder={10}>
@@ -265,10 +265,10 @@ export const Asset3DModel: React.FC<Asset3DModelProps> = ({
 
   const labelHeight =
     asset.type === 'wind_turbine'
-      ? 26.8
+      ? 35.2
       : asset.type === 'hv_transmission'
-      ? 17.8
-      : h + 1.9;
+      ? 27.8
+      : h + 2.2;
 
   return (
     <group

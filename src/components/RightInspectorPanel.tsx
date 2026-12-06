@@ -15,6 +15,7 @@ import {
 } from '../types/microgrid';
 import {
   computeTransformerTelemetry,
+  computeTransmissionTelemetry,
   getConnectedAssetIds,
 } from '../engine/networkTopology';
 import { computeSensorTelemetry } from '../engine/sensorTelemetry';
@@ -65,6 +66,11 @@ export const RightInspectorPanel: React.FC<RightInspectorPanelProps> = ({
     selectedAsset.type === 'pole_transformer' ||
     selectedAsset.type === 'substation'
       ? computeTransformerTelemetry(selectedAsset, currentStep, params)
+      : null;
+
+  const transmissionTelemetry =
+    selectedAsset.type === 'hv_transmission'
+      ? computeTransmissionTelemetry(selectedAsset, currentStep)
       : null;
 
   const sensorTelemetry =
@@ -275,19 +281,34 @@ export const RightInspectorPanel: React.FC<RightInspectorPanelProps> = ({
                 </div>
               )}
 
-              {/* HV Transmission Corridor Telemetry */}
-              {selectedAsset.type === 'hv_transmission' && (
-                <div className="border-t border-slate-800 pt-3 space-y-2.5">
-                  <div className="text-xs font-medium text-blue-300">132/66 kV HV Corridor Intertie</div>
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <MetricCell label="Nominal HV / MV" value="132 / 15 kV" />
+              {/* HV Transmission Corridor Telemetry (All 10 Engineering Parameters) */}
+              {transmissionTelemetry && (
+                <div className="border-t border-slate-800 pt-2.5 space-y-2">
+                  <div className="text-xs font-medium text-blue-300">
+                    HV Transmission Line Engineering Telemetry
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <MetricCell label="Nominal Voltage" value="132 / 66 kV (Rep.)" />
                     <MetricCell
-                      label="Corridor Status"
-                      value={currentStep.gridConnected ? 'Energized' : 'Grid Outage'}
+                      label="Operating Status"
+                      value={transmissionTelemetry.operatingStatus}
                       accent={currentStep.gridConnected ? 'text-emerald-400' : 'text-rose-400'}
                     />
-                    <MetricCell label="Substation Infeed" value={`${currentStep.gridImportKw.toFixed(1)} kW`} accent="text-blue-400" />
-                    <MetricCell label="Grid Export" value={`${currentStep.gridExportKw.toFixed(1)} kW`} />
+                    <MetricCell label="Circuit Config" value="1-Ckt + Dual OPGW" />
+                    <MetricCell label="Number of Phases" value={`${transmissionTelemetry.numberOfPhases}-Phase AC`} />
+                    <MetricCell label="Conductor Type" value="ACSR 240/40 mm²" />
+                    <MetricCell label="Line Length" value={`${transmissionTelemetry.lineLengthM} m`} />
+                    <MetricCell label="Current (I)" value={`${transmissionTelemetry.currentAmps.toFixed(2)} A`} accent="text-cyan-300" />
+                    <MetricCell label="Active Power" value={`${transmissionTelemetry.activePowerKw.toFixed(1)} kW`} accent="text-blue-400" />
+                    <MetricCell label="Reactive Power" value={`${transmissionTelemetry.reactivePowerKvar.toFixed(1)} kVAR`} />
+                    <MetricCell
+                      label="Loading (%)"
+                      value={`${transmissionTelemetry.loadingPct.toFixed(2)} %`}
+                      accent={transmissionTelemetry.loadingPct > 80 ? 'text-amber-400' : 'text-emerald-400'}
+                    />
+                  </div>
+                  <div className="text-[10px] text-amber-300/90 bg-[#07090E] border border-amber-900/60 rounded p-2">
+                    Representative transmission voltage, circuit configuration, and ACSR conductor assumptions for study; exact EEU line parameters require utility verification.
                   </div>
                 </div>
               )}

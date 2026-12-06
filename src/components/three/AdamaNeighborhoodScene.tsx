@@ -52,24 +52,30 @@ class WebGLErrorBoundary extends Component<
 
 export type CameraModeId =
   | 'aerial'
+  | 'overview'
+  | 'topdown'
   | 'street'
-  | 'electrical'
+  | 'transmission'
   | 'substation'
-  | 'ai_control'
+  | 'electrical'
   | 'renewables'
+  | 'ai_control'
   | 'underground';
 
 const CAMERA_MODES: Record<
   CameraModeId,
   { pos: [number, number, number]; target: [number, number, number]; label: string }
 > = {
-  aerial: { pos: [-56, 44, 88], target: [-2, 1, -4], label: 'Aerial' },
-  street: { pos: [-2.2, 1.75, 28], target: [-2.2, 1.9, -12], label: 'Street Walk' },
-  electrical: { pos: [-26, 32, 52], target: [-4, 2, -4], label: 'Electrical' },
-  substation: { pos: [-37, 15, 2], target: [-54, 3.2, -26], label: 'Substation' },
-  ai_control: { pos: [-14, 2.55, 19.2], target: [-14, 1.95, 10], label: 'AI Control' },
-  renewables: { pos: [-72, 26, 46], target: [4, 9, -18], label: 'Renewables' },
-  underground: { pos: [-30, 26, 42], target: [-16, -1, 4], label: 'Underground' },
+  aerial: { pos: [-135, 92, 165], target: [-6, 2, -6], label: 'Wide Aerial' },
+  overview: { pos: [130, 118, 175], target: [-10, 2, -6], label: 'High Overview' },
+  topdown: { pos: [-12, 305, 14], target: [-12, 0, -4], label: 'Top-Down Plan' },
+  street: { pos: [-2.4, 1.8, 38], target: [-2.4, 2.2, -16], label: 'Street Walk' },
+  transmission: { pos: [-62, 34, 48], target: [-112, 14, -36], label: 'TX Corridor' },
+  substation: { pos: [-78, 22, 74], target: [-112, 4.5, 44], label: 'Substation' },
+  electrical: { pos: [-45, 76, 112], target: [-8, 2, 0], label: 'Distribution' },
+  renewables: { pos: [-88, 48, 128], target: [8, 8, -4], label: 'Renewables' },
+  ai_control: { pos: [-22, 2.9, -10.5], target: [-22, 2.3, -22], label: 'AI Control' },
+  underground: { pos: [-58, 58, 92], target: [-18, -1, 10], label: 'Underground' },
 };
 
 const detectSoftwareWebGL = (): boolean => {
@@ -143,9 +149,9 @@ const SceneEnvironmentAndRig: React.FC<{
   const hour = step.hourOfDay;
   const isDay = hour >= 6 && hour <= 18;
   const sunPhase = isDay ? ((hour - 6) / 12) * Math.PI : Math.PI / 2;
-  const sunX = -Math.cos(sunPhase) * 85;
-  const sunY = isDay ? Math.max(8, Math.sin(sunPhase) * 82) : 25;
-  const sunZ = 34;
+  const sunX = -Math.cos(sunPhase) * 145;
+  const sunY = isDay ? Math.max(14, Math.sin(sunPhase) * 135) : 35;
+  const sunZ = 62;
 
   useEffect(() => {
     const u = skyObj.material.uniforms;
@@ -258,12 +264,12 @@ const SceneEnvironmentAndRig: React.FC<{
       {isDay && !darkBackdrop ? (
         <>
           <primitive object={skyObj} />
-          <fog attach="fog" args={[dayFogColor, 135, 310]} />
+          <fog attach="fog" args={[dayFogColor, 320, 740]} />
         </>
       ) : (
         <>
           <color attach="background" args={[nightSky]} />
-          <fog attach="fog" args={[nightSky, 130, 300]} />
+          <fog attach="fog" args={[nightSky, 300, 700]} />
         </>
       )}
 
@@ -275,24 +281,25 @@ const SceneEnvironmentAndRig: React.FC<{
         intensity={sunIntensity}
         color={isDay ? (hour < 8 || hour > 16 ? '#FDBA74' : '#FFF7ED') : '#94A3B8'}
         castShadow={!isSoftwareGl}
-        shadow-mapSize={[1024, 1024]}
-        shadow-camera-left={-82}
-        shadow-camera-right={82}
-        shadow-camera-top={82}
-        shadow-camera-bottom={-82}
-        shadow-bias={-0.0005}
+        shadow-mapSize={isSoftwareGl ? [512, 512] : [2048, 2048]}
+        shadow-camera-left={-165}
+        shadow-camera-right={165}
+        shadow-camera-top={165}
+        shadow-camera-bottom={-165}
+        shadow-camera-far={440}
+        shadow-bias={-0.0004}
       />
-      <directionalLight position={[55, 28, -50]} intensity={0.28} color="#93C5FD" />
+      <directionalLight position={[110, 48, -95]} intensity={0.28} color="#93C5FD" />
 
       <OrbitControls
         ref={controlsRef}
         makeDefault
         enableDamping={!isSoftwareGl}
         dampingFactor={0.07}
-        maxPolarAngle={cameraMode === 'street' ? Math.PI / 1.75 : Math.PI / 2.08}
+        maxPolarAngle={cameraMode === 'street' ? Math.PI / 1.75 : Math.PI / 2.06}
         minDistance={cameraMode === 'street' || cameraMode === 'ai_control' ? 0.5 : 8}
-        maxDistance={185}
-        target={[-2, 1, -4]}
+        maxDistance={460}
+        target={[-6, 2, -6]}
         onStart={() => {
           transitioningRef.current = false;
         }}
@@ -435,7 +442,7 @@ export const AdamaNeighborhoodScene: React.FC<AdamaNeighborhoodSceneProps> = ({
     setModeVersion((v) => v + 1);
     if (id === 'electrical') {
       setShowBuildings(false);
-    } else if (id === 'aerial' || id === 'street' || id === 'underground' || id === 'renewables' || id === 'ai_control' || id === 'substation') {
+    } else {
       setShowBuildings(true);
       setShowTerrain(true);
     }
@@ -443,6 +450,8 @@ export const AdamaNeighborhoodScene: React.FC<AdamaNeighborhoodSceneProps> = ({
       onSelectAsset('control_centre');
     } else if (id === 'substation') {
       onSelectAsset('substation_eeu');
+    } else if (id === 'transmission') {
+      onSelectAsset('hv_corridor_132');
     } else if (id === 'renewables') {
       onSelectAsset('wind_turbine_north');
     }
@@ -477,7 +486,7 @@ export const AdamaNeighborhoodScene: React.FC<AdamaNeighborhoodSceneProps> = ({
           frameloop={isSoftwareGl ? 'demand' : 'always'}
           dpr={isSoftwareGl ? 1 : [1, 2]}
           shadows={!isSoftwareGl}
-          camera={{ position: CAMERA_MODES.aerial.pos, fov: 44, near: 0.3, far: 650 }}
+          camera={{ position: CAMERA_MODES.aerial.pos, fov: 44, near: 0.5, far: 1200 }}
           gl={{
             antialias: !isSoftwareGl,
             powerPreference: 'high-performance',
@@ -549,7 +558,7 @@ export const AdamaNeighborhoodScene: React.FC<AdamaNeighborhoodSceneProps> = ({
                   isUpstream={connectedSets.upstream.has(asset.id)}
                   isDownstream={connectedSets.downstream.has(asset.id)}
                   showLabels={showLabels}
-                  suppressLabels={cameraMode === 'ai_control'}
+                  suppressLabels={cameraMode === 'ai_control' || cameraMode === 'street'}
                   showProvenanceRings={showProvenanceRings}
                   showBuildings={showBuildings}
                   isNight={isNight}
@@ -575,109 +584,112 @@ export const AdamaNeighborhoodScene: React.FC<AdamaNeighborhoodSceneProps> = ({
         </Canvas>
       </WebGLErrorBoundary>
 
-      {/* Top-Left 7 Camera Modes & Layer Visibility Toolbar */}
-      <div className="absolute top-3 left-3 right-3 sm:right-auto z-10 flex flex-wrap items-center gap-0.5 bg-[#0B0F17]/95 border border-slate-800 rounded-md px-1.5 py-1 max-w-[calc(100%-1.5rem)]">
-        {(Object.keys(CAMERA_MODES) as CameraModeId[]).map((modeKey) => (
+      {/* Top-Left Camera Modes & Layer Visibility Toolbar (2 crisp rows, zero clutter) */}
+      <div className="absolute top-3 left-3 right-3 sm:right-auto z-10 flex flex-col gap-1 bg-[#0B0F17]/95 border border-slate-800 rounded-md px-2 py-1.5 max-w-[calc(100%-1.5rem)]">
+        <div className="flex flex-wrap items-center gap-0.5">
+          {(Object.keys(CAMERA_MODES) as CameraModeId[]).map((modeKey) => (
+            <button
+              key={modeKey}
+              type="button"
+              onClick={() => handleModeClick(modeKey)}
+              className={`px-1.5 py-0.5 text-[10px] font-medium rounded transition-colors whitespace-nowrap ${
+                cameraMode === modeKey
+                  ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/40'
+                  : 'text-slate-300 hover:bg-slate-800 border border-transparent'
+              }`}
+            >
+              {CAMERA_MODES[modeKey].label}
+            </button>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center gap-1 border-t border-slate-800/80 pt-1">
           <button
-            key={modeKey}
             type="button"
-            onClick={() => handleModeClick(modeKey)}
-            className={`px-1.5 py-0.5 text-[10px] font-medium rounded transition-colors whitespace-nowrap ${
-              cameraMode === modeKey
-                ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/40'
-                : 'text-slate-300 hover:bg-slate-800 border border-transparent'
+            aria-pressed={showBuildings}
+            title={showBuildings ? 'Hide Buildings' : 'Show Buildings'}
+            onClick={() => setShowBuildings((v) => !v)}
+            className={`px-1.5 py-0.5 text-[10px] font-medium rounded border whitespace-nowrap ${
+              showBuildings
+                ? 'bg-slate-800 text-slate-100 border-slate-700'
+                : 'bg-amber-500/15 text-amber-300 border-amber-500/40 line-through'
             }`}
           >
-            {CAMERA_MODES[modeKey].label}
+            Bldgs
           </button>
-        ))}
-        <span className="h-3.5 w-px bg-slate-800 mx-0.5" aria-hidden="true" />
-        <button
-          type="button"
-          aria-pressed={showBuildings}
-          title={showBuildings ? 'Hide Buildings' : 'Show Buildings'}
-          onClick={() => setShowBuildings((v) => !v)}
-          className={`px-1.5 py-0.5 text-[10px] font-medium rounded border whitespace-nowrap ${
-            showBuildings
-              ? 'bg-slate-800 text-slate-100 border-slate-700'
-              : 'bg-amber-500/15 text-amber-300 border-amber-500/40 line-through'
-          }`}
-        >
-          Bldgs
-        </button>
-        <button
-          type="button"
-          aria-pressed={showTerrain}
-          title={showTerrain ? 'Hide Terrain' : 'Show Terrain'}
-          onClick={() => setShowTerrain((v) => !v)}
-          className={`px-1.5 py-0.5 text-[10px] font-medium rounded border whitespace-nowrap ${
-            showTerrain
-              ? 'bg-slate-800 text-slate-100 border-slate-700'
-              : 'bg-amber-500/15 text-amber-300 border-amber-500/40 line-through'
-          }`}
-        >
-          Terrain
-        </button>
-        <button
-          type="button"
-          aria-pressed={showCommsNetwork}
-          title={showCommsNetwork ? 'Hide SCADA Communication Links' : 'Show SCADA Communication Links'}
-          onClick={() => setShowCommsNetwork((v) => !v)}
-          className={`px-1.5 py-0.5 text-[10px] font-medium rounded border whitespace-nowrap ${
-            showCommsNetwork
-              ? 'bg-purple-500/20 text-purple-200 border-purple-500/40'
-              : 'text-slate-400 border-transparent hover:text-slate-200 line-through'
-          }`}
-        >
-          Comms
-        </button>
-        <button
-          type="button"
-          aria-pressed={showLabels}
-          title={showLabels ? 'Hide 3D Labels' : 'Show 3D Labels'}
-          onClick={() => setShowLabels((v) => !v)}
-          className={`px-1.5 py-0.5 text-[10px] font-medium rounded border whitespace-nowrap ${
-            showLabels
-              ? 'bg-slate-800 text-slate-100 border-slate-700'
-              : 'text-slate-400 border-transparent hover:text-slate-200 line-through'
-          }`}
-        >
-          Labels
-        </button>
-        <button
-          type="button"
-          aria-pressed={showProvenanceRings}
-          title={showProvenanceRings ? 'Hide Provenance Rings' : 'Show Provenance Rings'}
-          onClick={() => setShowProvenanceRings((v) => !v)}
-          className={`px-1.5 py-0.5 text-[10px] font-medium rounded border whitespace-nowrap ${
-            showProvenanceRings
-              ? 'bg-slate-800 text-slate-100 border-slate-700'
-              : 'text-slate-400 border-transparent hover:text-slate-200 line-through'
-          }`}
-        >
-          Rings
-        </button>
-        <button
-          type="button"
-          aria-pressed={measureMode}
-          title="Measure 3D Distance Between Two Points"
-          onClick={() => {
-            setMeasureMode((v) => !v);
-            setMeasurePoints([]);
-          }}
-          className={`px-1.5 py-0.5 text-[10px] font-medium rounded border whitespace-nowrap ${
-            measureMode
-              ? 'bg-amber-500/20 text-amber-200 border-amber-500/50'
-              : 'text-slate-300 border-transparent hover:bg-slate-800'
-          }`}
-        >
-          {measureMode ? 'Measure (2 pts)' : 'Measure'}
-        </button>
+          <button
+            type="button"
+            aria-pressed={showTerrain}
+            title={showTerrain ? 'Hide Terrain' : 'Show Terrain'}
+            onClick={() => setShowTerrain((v) => !v)}
+            className={`px-1.5 py-0.5 text-[10px] font-medium rounded border whitespace-nowrap ${
+              showTerrain
+                ? 'bg-slate-800 text-slate-100 border-slate-700'
+                : 'bg-amber-500/15 text-amber-300 border-amber-500/40 line-through'
+            }`}
+          >
+            Terrain
+          </button>
+          <button
+            type="button"
+            aria-pressed={showCommsNetwork}
+            title={showCommsNetwork ? 'Hide SCADA Communication Links' : 'Show SCADA Communication Links'}
+            onClick={() => setShowCommsNetwork((v) => !v)}
+            className={`px-1.5 py-0.5 text-[10px] font-medium rounded border whitespace-nowrap ${
+              showCommsNetwork
+                ? 'bg-purple-500/20 text-purple-200 border-purple-500/40'
+                : 'text-slate-400 border-transparent hover:text-slate-200 line-through'
+            }`}
+          >
+            Comms
+          </button>
+          <button
+            type="button"
+            aria-pressed={showLabels}
+            title={showLabels ? 'Hide 3D Labels' : 'Show 3D Labels'}
+            onClick={() => setShowLabels((v) => !v)}
+            className={`px-1.5 py-0.5 text-[10px] font-medium rounded border whitespace-nowrap ${
+              showLabels
+                ? 'bg-slate-800 text-slate-100 border-slate-700'
+                : 'text-slate-400 border-transparent hover:text-slate-200 line-through'
+            }`}
+          >
+            Labels
+          </button>
+          <button
+            type="button"
+            aria-pressed={showProvenanceRings}
+            title={showProvenanceRings ? 'Hide Provenance Rings' : 'Show Provenance Rings'}
+            onClick={() => setShowProvenanceRings((v) => !v)}
+            className={`px-1.5 py-0.5 text-[10px] font-medium rounded border whitespace-nowrap ${
+              showProvenanceRings
+                ? 'bg-slate-800 text-slate-100 border-slate-700'
+                : 'text-slate-400 border-transparent hover:text-slate-200 line-through'
+            }`}
+          >
+            Rings
+          </button>
+          <button
+            type="button"
+            aria-pressed={measureMode}
+            title="Measure 3D Distance Between Two Points"
+            onClick={() => {
+              setMeasureMode((v) => !v);
+              setMeasurePoints([]);
+            }}
+            className={`px-1.5 py-0.5 text-[10px] font-medium rounded border whitespace-nowrap ${
+              measureMode
+                ? 'bg-amber-500/20 text-amber-200 border-amber-500/50'
+                : 'text-slate-300 border-transparent hover:bg-slate-800'
+            }`}
+          >
+            {measureMode ? 'Measure (2 pts)' : 'Measure'}
+          </button>
+        </div>
       </div>
 
       {/* Contextual Hint for Street Walk or Measurement */}
       {(cameraMode === 'street' || measureMode) && (
-        <div className="absolute top-11 left-3 z-10 px-2.5 py-1 rounded bg-[#0B0F17]/95 border border-slate-700 text-[11px] text-cyan-200">
+        <div className="absolute top-[4.65rem] left-3 z-10 px-2.5 py-1 rounded bg-[#0B0F17]/95 border border-slate-700 text-[11px] text-cyan-200">
           {measureMode
             ? measurePoints.length === 0
               ? 'Click start point in 3D scene to measure distance (m)'

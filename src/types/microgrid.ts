@@ -84,6 +84,10 @@ export interface MicrogridAsset {
   primaryVoltageKv?: number;
   secondaryVoltageKv?: number;
   isRepresentativeRating?: boolean;
+  circuitConfig?: string;
+  phaseCount?: number;
+  conductorType?: string;
+  lineLengthM?: number;
   upstreamIds?: string[];
   downstreamIds?: string[];
   commsConnected?: boolean;

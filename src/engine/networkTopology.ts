@@ -134,3 +134,63 @@ export function getConnectedAssetIds(
 
   return { upstream, downstream };
 }
+
+export interface TransmissionTelemetry {
+  nominalVoltageLabel: string;
+  circuitConfiguration: string;
+  numberOfPhases: number;
+  conductorType: string;
+  lineLengthM: number;
+  currentAmps: number;
+  activePowerKw: number;
+  reactivePowerKvar: number;
+  loadingPct: number;
+  operatingStatus: 'Energized' | 'High Load' | 'Disconnected (Grid Outage)';
+  towerCount: number;
+  isRepresentativeAssumption: boolean;
+}
+
+export function computeTransmissionTelemetry(
+  asset: MicrogridAsset,
+  step: HourlySimulationStep
+): TransmissionTelemetry {
+  const activePowerKw = step.gridConnected
+    ? Math.abs(step.gridImportKw - step.gridExportKw)
+    : 0;
+  const reactivePowerKvar = Math.round(activePowerKw * TAN_PHI * 100) / 100;
+  const apparentPowerKva = activePowerKw / POWER_FACTOR;
+  const nominalKv = asset.primaryVoltageKv ?? 132;
+  // I = S_kVA / (sqrt(3) * V_kV)
+  const currentAmps =
+    step.gridConnected && apparentPowerKva > 0.05
+      ? Math.round((apparentPowerKva / (Math.sqrt(3) * nominalKv)) * 100) / 100
+      : 0;
+
+  // Representative thermal rating of 132 kV ACSR feeder bay vs substation capacity
+  const ratedMva = (asset.ratedKva ?? 10000) / 1000;
+  const loadingPct =
+    Math.round(((apparentPowerKva / 1000) / ratedMva) * 10000) / 100;
+
+  let operatingStatus: TransmissionTelemetry['operatingStatus'] = 'Energized';
+  if (!step.gridConnected) {
+    operatingStatus = 'Disconnected (Grid Outage)';
+  } else if (loadingPct > 80) {
+    operatingStatus = 'High Load';
+  }
+
+  return {
+    nominalVoltageLabel: `${nominalKv} / ${asset.secondaryVoltageKv ?? 15} kV (Representative)`,
+    circuitConfiguration: asset.circuitConfig ?? 'Single-Circuit Overhead + Dual OPGW Earth Wire',
+    numberOfPhases: asset.phaseCount ?? 3,
+    conductorType: asset.conductorType ?? 'ACSR 240/40 mm² (Representative assumption)',
+    lineLengthM: asset.lineLengthM ?? 192,
+    currentAmps,
+    activePowerKw: Math.round(activePowerKw * 100) / 100,
+    reactivePowerKvar,
+    loadingPct,
+    operatingStatus,
+    towerCount: 4,
+    isRepresentativeAssumption: asset.isRepresentativeRating ?? true,
+  };
+}
+
