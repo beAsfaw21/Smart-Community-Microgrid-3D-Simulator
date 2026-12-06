@@ -85,7 +85,6 @@ export function computeIrradianceForHour(
 
   let weatherFactor = 1.0;
   if (weatherProfile === 'partly_cloudy') {
-    // Deterministic afternoon convective cloud dip
     const dip = Math.sin(hourIndex * 0.9 + dayIndex * 1.4) * 0.18;
     weatherFactor = 0.78 + dip;
   } else if (weatherProfile === 'kiremt_overcast') {
@@ -93,7 +92,6 @@ export function computeIrradianceForHour(
     weatherFactor = 0.40 + ripple;
   }
 
-  // Cloud cover slider attenuates irradiance smoothly without double-penalizing clear baseline
   const cloudAttenuation = clamp(1 - (cloudCoverPct / 100) * 0.62, 0.18, 1.0);
   const rawWm2 = clearSkyWm2 * weatherFactor * cloudAttenuation * irradianceScale;
 
@@ -110,17 +108,88 @@ export function computePvOutputKw(
   if (irradianceWm2 <= 0 || params.pvCapacityKwp <= 0) {
     return { pvKw: 0, cellTempC: params.ambientTempC };
   }
-  // NOCT = 45°C thermal model
   const cellTempC = params.ambientTempC + ((45 - 20) / 800) * irradianceWm2;
-  // Silicon temperature coefficient gamma = -0.0038 / °C relative to STC 25°C
   const tempFactor = clamp(1 - 0.0038 * (cellTempC - 25), 0.72, 1.08);
   const effRatio = params.panelEfficiencyPct / 20.5;
-  const inverterEff = 0.96; // DC-to-AC string inverter + wiring derate
+  const inverterEff = 0.96;
 
   const pvKw = params.pvCapacityKwp * (irradianceWm2 / 1000) * effRatio * tempFactor * inverterEff;
   return {
     pvKw: Math.max(0, Math.round(pvKw * 100) / 100),
     cellTempC: Math.round(cellTempC * 10) / 10,
+  };
+}
+
+/**
+ * Synthetic Adama Rift-Valley diurnal wind curve (m/s at ~30m hub height).
+ * Calm early morning (01:00–05:00 EAT ~2.6–3.2 m/s), thermal Rift-Valley afternoon peak (14:00–19:00 EAT ~7.2–8.4 m/s).
+ * Explicitly flagged as prototype research curve requiring local anemometer mast validation.
+ */
+export function computeWindSpeedForHour(
+  hourIndex: number,
+  weatherProfile: WeatherProfile,
+  windSpeedScale: number
+): number {
+  const hourOfDay = hourIndex % 24;
+  const dayIndex = Math.floor(hourIndex / 24);
+  // Base diurnal curve peaking at ~16:00 EAT
+  const phase = ((hourOfDay - 16) / 24) * Math.PI * 2;
+  const diurnal = 5.2 + 2.6 * Math.cos(phase) + Math.sin(hourIndex * 0.65 + dayIndex * 1.1) * 0.55;
+
+  const weatherShift =
+    weatherProfile === 'kiremt_overcast' ? 1.15 : weatherProfile === 'partly_cloudy' ? 0.45 : 0;
+
+  const windMs = Math.max(0.5, (diurnal + weatherShift) * windSpeedScale);
+  return Math.round(windMs * 100) / 100;
+}
+
+export function computeWindOutputKw(
+  windSpeedMs: number,
+  params: SimulationParams
+): {
+  windKw: number;
+  rotorRpm: number;
+  windStatus: HourlySimulationStep['windStatus'];
+} {
+  if (params.windCapacityKw <= 0) {
+    return { windKw: 0, rotorRpm: 0, windStatus: 'Offline' };
+  }
+  const cutIn = params.windCutInMs ?? 3.0;
+  const rated = params.windRatedMs ?? 11.5;
+  const cutOut = params.windCutOutMs ?? 22.0;
+
+  if (windSpeedMs < cutIn) {
+    return {
+      windKw: 0,
+      rotorRpm: Math.round(windSpeedMs * 1.5 * 10) / 10,
+      windStatus: 'Below Cut-In',
+    };
+  }
+  if (windSpeedMs > cutOut) {
+    return {
+      windKw: 0,
+      rotorRpm: 0,
+      windStatus: 'Cut-Out Brake',
+    };
+  }
+
+  let powerRatio = 1.0;
+  if (windSpeedMs < rated) {
+    const v3 = Math.pow(windSpeedMs, 3);
+    const vIn3 = Math.pow(cutIn, 3);
+    const vRated3 = Math.pow(rated, 3);
+    powerRatio = clamp((v3 - vIn3) / Math.max(1, vRated3 - vIn3), 0, 1);
+  }
+
+  const pcsEff = 0.95; // Permanent-magnet synchronous generator + back-to-back PCS efficiency
+  const windKw = Math.round(params.windCapacityKw * powerRatio * pcsEff * 100) / 100;
+  const speedFrac = clamp((windSpeedMs - cutIn) / Math.max(1, rated - cutIn), 0, 1);
+  const rotorRpm = Math.round((12 + speedFrac * 22) * 10) / 10;
+
+  return {
+    windKw,
+    rotorRpm,
+    windStatus: 'Generating',
   };
 }
 
@@ -136,11 +205,10 @@ function getSectorPeakKw(sector: BuildingSector, params: SimulationParams, asset
     case 'community':
       return params.communityCentrePeakKw * (surge ? 1.25 : 1.0);
     case 'school':
-      return params.schoolPeakKw * (surge ? 0.55 : 1.0); // Classes pause, partial shelter overflow
+      return params.schoolPeakKw * (surge ? 0.55 : 1.0);
     case 'business':
       return params.businessPeakKw;
     case 'residential': {
-      // Split householdPeakKw across the 3 residential clusters proportionally (1/3 each)
       const clusterShare = asset.basePeakLoadKw / 135;
       return params.householdPeakKw * clusterShare;
     }
@@ -160,14 +228,6 @@ export function isGridAvailableAtHour(hourIndex: number, params: SimulationParam
   return params.gridConnected;
 }
 
-/**
- * Intelligent Community Energy Management & Fairness Allocator.
- * Compares:
- *  - 'rule_based': strict P1 -> P2 -> P3 cascade (may leave households at 0% during severe outages)
- *  - 'optimization': preserves a minimum household lifeline share (params.minHouseholdEquityFloorPct)
- *                    whenever available power exceeds P1 life-critical demand
- *  - 'ai_optimization': forecast-aware scheduling + equity-balanced P2/P3 allocation
- */
 function allocateLoadsForHour(
   demands: { asset: MicrogridAsset; demandKw: number; floodIsolated: boolean }[],
   availablePowerKw: number,
@@ -277,15 +337,14 @@ function allocateLoadsForHour(
     p1Items,
     Math.min(remainingKw, p1Demand),
     gridOnline
-      ? 'Supplied 100% via Grid + PV hybrid dispatch (Priority 1 Life-Critical).'
-      : 'Priority 1 Life-Critical load fully protected via PV + BESS islanded reserve.',
+      ? 'Supplied 100% via Grid + Solar PV + Wind hybrid dispatch (Priority 1 Life-Critical).'
+      : 'Priority 1 Life-Critical load fully protected via PV + Wind + BESS islanded reserve.',
     'Partial curtailment under extreme multi-day deficit after exhausting BESS minimum SoC.',
     'Disconnected: total available microgrid generation & storage depleted.'
   );
   remainingKw = Math.max(0, remainingKw - p1Used);
 
   if (strategy === 'rule_based') {
-    // Greedy cascade: P2 takes everything before P3 gets anything
     const p2Demand = p2Items.reduce((s, d) => s + d.demandKw, 0);
     const p2Used = allocateGroupProportional(
       p2Items,
@@ -305,7 +364,6 @@ function allocateLoadsForHour(
       'Disconnected by rule-based EMS: institutional loads consumed remaining supply.'
     );
   } else {
-    // Optimization & AI-Optimization: Reserve household lifeline floor before expanding P2 beyond critical minimum
     const householdItems = p3Items.filter((d) => d.asset.sector === 'residential');
     const businessItems = p3Items.filter((d) => d.asset.sector !== 'residential');
 
@@ -313,7 +371,6 @@ function allocateLoadsForHour(
     const floorRatio = clamp(params.minHouseholdEquityFloorPct / 100, 0.15, 0.65);
     const targetHouseholdLifelineKw = totalHouseholdDemand * floorRatio;
 
-    // Reserve lifeline household power from remainingKw first (after P1 is secure)
     const householdLifelineBudget = Math.min(remainingKw, targetHouseholdLifelineKw);
     const hhFloorUsed = allocateGroupProportional(
       householdItems,
@@ -324,7 +381,6 @@ function allocateLoadsForHour(
     );
     remainingKw = Math.max(0, remainingKw - hhFloorUsed);
 
-    // Next serve Priority 2 Essential Community Services
     const p2Demand = p2Items.reduce((s, d) => s + d.demandKw, 0);
     const p2Used = allocateGroupProportional(
       p2Items,
@@ -335,7 +391,6 @@ function allocateLoadsForHour(
     );
     remainingKw = Math.max(0, remainingKw - p2Used);
 
-    // Finally distribute remaining surplus fairly across remaining household demand + local businesses
     if (remainingKw > 0.05) {
       const remainingHouseholdItems = householdItems.map((h) => {
         const already = allocationsMap.get(h.asset.id)?.allocatedKw ?? 0;
@@ -353,7 +408,7 @@ function allocateLoadsForHour(
         const unserved = Math.max(0, Math.round((orig.demandKw - totalAlloc) * 100) / 100);
         const servedPct = orig.demandKw > 0 ? Math.round((totalAlloc / orig.demandKw) * 1000) / 10 : 100;
 
-        allocationsMap.set(item.asset.id, {
+        allocationsMap.set(orig.asset.id, {
           assetId: orig.asset.id,
           assetName: orig.asset.name,
           sector: orig.asset.sector!,
@@ -373,7 +428,6 @@ function allocateLoadsForHour(
         });
       }
     } else {
-      // Mark business items as curtailed/disconnected when no residual remains
       allocateGroupProportional(
         businessItems,
         0,
@@ -407,7 +461,6 @@ export function runMicrogridSimulation(
   const etaOneWay = Math.sqrt(clamp(params.roundTripEfficiencyPct / 100, 0.5, 0.99));
   const steps: HourlySimulationStep[] = [];
 
-  // Precompute irradiance & base demands for lookahead in AI-Optimization mode
   const horizon = params.durationHours;
   const hourlyPre = Array.from({ length: horizon }, (_, h) => {
     const { irradianceWm2, solarElevationDeg } = computeIrradianceForHour(
@@ -418,10 +471,19 @@ export function runMicrogridSimulation(
     );
     const { pvKw, cellTempC } = computePvOutputKw(irradianceWm2, params);
 
-    // Deterministic synthetic AI forecast (~8-11% error band relative to actuals, clearly distinguished)
+    const windSpeedMs = computeWindSpeedForHour(
+      h,
+      params.weatherProfile,
+      params.windSpeedScale ?? 1.0
+    );
+    const { windKw, rotorRpm, windStatus } = computeWindOutputKw(windSpeedMs, params);
+
+    // Deterministic synthetic AI forecast (~8-11% error band relative to actuals)
     const forecastNoise = 1 + Math.sin(h * 1.37 + 0.5) * 0.085;
+    const windNoise = 1 + Math.cos(h * 1.15 + 0.3) * 0.11;
     const forecastIrradianceWm2 = Math.max(0, Math.round(irradianceWm2 * forecastNoise * 10) / 10);
     const pvForecastKw = Math.max(0, Math.round(pvKw * forecastNoise * 100) / 100);
+    const windForecastKw = Math.max(0, Math.round(windKw * windNoise * 100) / 100);
 
     const hourOfDay = h % 24;
     const assetDemands = buildingAssets.map((asset) => {
@@ -450,6 +512,11 @@ export function runMicrogridSimulation(
       cellTempC,
       pvKw,
       pvForecastKw,
+      windSpeedMs,
+      windKw,
+      windForecastKw,
+      windRotorRpm: rotorRpm,
+      windStatus,
       assetDemands,
       totalDemandKw,
       forecastDemandKw,
@@ -463,11 +530,11 @@ export function runMicrogridSimulation(
     const activeDemandKw =
       pre.assetDemands.reduce((s, d) => s + (d.floodIsolated ? 0 : d.demandKw), 0) + pre.controlLoad;
 
-    // AI Lookahead: check if an outage or high-demand window is approaching in next 4 hours
     let upcomingOutageSoon = false;
     if (params.strategy === 'ai_optimization') {
       for (let k = 1; k <= 4 && h + k < horizon; k++) {
-        if (!hourlyPre[h + k].gridOnline || hourlyPre[h + k].pvForecastKw < hourlyPre[h + k].forecastDemandKw * 0.35) {
+        const fut = hourlyPre[h + k];
+        if (!fut.gridOnline || (fut.pvForecastKw + fut.windForecastKw) < fut.forecastDemandKw * 0.35) {
           upcomingOutageSoon = true;
         }
       }
@@ -482,76 +549,87 @@ export function runMicrogridSimulation(
       Math.max(0, (maxEnergyKwh - storedEnergyKwh) / etaOneWay)
     );
 
-    let pvToLoadsKw = 0;
-    let pvToBatteryKw = 0;
+    const totalRenewKw = pre.pvKw + pre.windKw;
+    const pvFrac = totalRenewKw > 0 ? pre.pvKw / totalRenewKw : 0;
+    const windFrac = totalRenewKw > 0 ? pre.windKw / totalRenewKw : 0;
+
+    let renewToLoadsKw = 0;
+    let renewToBatteryKw = 0;
     let batteryToLoadsKw = 0;
     let gridToLoadsKw = 0;
     let gridToBatteryKw = 0;
     let gridExportKw = 0;
-    let pvCurtailmentKw = 0;
-    let surplusPvKw = 0;
+    let renewCurtailmentKw = 0;
+    let surplusRenewKw = 0;
     let netLoadRemainingKw = 0;
 
-    // 1. Direct PV to active loads & BESS charging priority
-    // During an active outage under optimization/AI-optimization, reserve daytime PV charging
-    // so BESS reaches target SoC needed for evening Priority-1 critical loads before serving discretionary P3 commercial loads.
-    if (!pre.gridOnline && (params.strategy === 'optimization' || params.strategy === 'ai_optimization') && pre.pvKw > 0) {
+    if (
+      !pre.gridOnline &&
+      (params.strategy === 'optimization' || params.strategy === 'ai_optimization') &&
+      totalRenewKw > 0
+    ) {
       const p1PlusLifelineKw =
         pre.assetDemands
           .filter((d) => !d.floodIsolated)
           .reduce((s, d) => {
             if (d.asset.priority === 1) return s + d.demandKw;
             if (d.asset.priority === 2) return s + d.demandKw * 0.65;
-            if (d.asset.sector === 'residential') return s + d.demandKw * (params.minHouseholdEquityFloorPct / 100);
+            if (d.asset.sector === 'residential') {
+              return s + d.demandKw * (params.minHouseholdEquityFloorPct / 100);
+            }
             return s;
           }, 0) + pre.controlLoad;
 
       const essentialCapKw = Math.min(activeDemandKw, p1PlusLifelineKw);
-      const pvForEssential = Math.min(pre.pvKw, essentialCapKw);
-      let pvAfterEssential = Math.max(0, pre.pvKw - pvForEssential);
+      const renewForEssential = Math.min(totalRenewKw, essentialCapKw);
+      let renewAfterEssential = Math.max(0, totalRenewKw - renewForEssential);
 
-      // Charge BESS with PV surplus toward 90% target before releasing remainder to full P2/P3
       const targetChargeSocKwh = usableCapKwh * 0.90;
       const chargeNeedKw = storedEnergyKwh < targetChargeSocKwh ? maxChargePowerKw : 0;
-      pvToBatteryKw = Math.min(pvAfterEssential, chargeNeedKw);
-      if (pvToBatteryKw > 0) {
-        storedEnergyKwh += pvToBatteryKw * etaOneWay;
-        pvAfterEssential -= pvToBatteryKw;
+      renewToBatteryKw = Math.min(renewAfterEssential, chargeNeedKw);
+      if (renewToBatteryKw > 0) {
+        storedEnergyKwh += renewToBatteryKw * etaOneWay;
+        renewAfterEssential -= renewToBatteryKw;
       }
 
-      const extraLoadsCap = Math.max(0, activeDemandKw - pvForEssential);
-      const pvForExtraLoads = Math.min(pvAfterEssential, extraLoadsCap);
-      pvToLoadsKw = pvForEssential + pvForExtraLoads;
-      surplusPvKw = Math.max(0, pre.pvKw - pvToLoadsKw - pvToBatteryKw);
-      netLoadRemainingKw = Math.max(0, activeDemandKw - pvToLoadsKw);
+      const extraLoadsCap = Math.max(0, activeDemandKw - renewForEssential);
+      const renewForExtraLoads = Math.min(renewAfterEssential, extraLoadsCap);
+      renewToLoadsKw = renewForEssential + renewForExtraLoads;
+      surplusRenewKw = Math.max(0, totalRenewKw - renewToLoadsKw - renewToBatteryKw);
+      netLoadRemainingKw = Math.max(0, activeDemandKw - renewToLoadsKw);
     } else {
-      pvToLoadsKw = Math.min(pre.pvKw, activeDemandKw);
-      surplusPvKw = Math.max(0, pre.pvKw - pvToLoadsKw);
-      netLoadRemainingKw = Math.max(0, activeDemandKw - pvToLoadsKw);
+      renewToLoadsKw = Math.min(totalRenewKw, activeDemandKw);
+      surplusRenewKw = Math.max(0, totalRenewKw - renewToLoadsKw);
+      netLoadRemainingKw = Math.max(0, activeDemandKw - renewToLoadsKw);
 
-      // 2. Surplus PV charges battery
-      if (surplusPvKw > 0 && maxChargePowerKw > 0) {
-        pvToBatteryKw = Math.min(surplusPvKw, maxChargePowerKw);
-        storedEnergyKwh += pvToBatteryKw * etaOneWay;
-        surplusPvKw -= pvToBatteryKw;
+      if (surplusRenewKw > 0 && maxChargePowerKw > 0) {
+        renewToBatteryKw = Math.min(surplusRenewKw, maxChargePowerKw);
+        storedEnergyKwh += renewToBatteryKw * etaOneWay;
+        surplusRenewKw -= renewToBatteryKw;
       }
     }
 
-    // 3. Remaining PV either exported (if grid online & permitted) or curtailed
-    if (surplusPvKw > 0) {
+    if (surplusRenewKw > 0) {
       if (pre.gridOnline && params.gridExportPermitted) {
-        gridExportKw = surplusPvKw;
+        gridExportKw = surplusRenewKw;
       } else {
-        pvCurtailmentKw = surplusPvKw;
+        renewCurtailmentKw = surplusRenewKw;
       }
     }
 
-    // 4. Net load deficit handling (Grid vs BESS)
+    // Split renewable flows proportionally between Solar PV and Wind Turbine
+    const pvToLoadsKw = renewToLoadsKw * pvFrac;
+    const windToLoadsKw = renewToLoadsKw * windFrac;
+    const pvToBatteryKw = renewToBatteryKw * pvFrac;
+    const windToBatteryKw = renewToBatteryKw * windFrac;
+    const pvExportKw = gridExportKw * pvFrac;
+    const windExportKw = gridExportKw * windFrac;
+    const pvCurtailmentKw = renewCurtailmentKw * pvFrac;
+
+    // Net load deficit handling (Grid vs BESS)
     if (pre.gridOnline) {
-      // Scenario I restoration ramp or normal grid operation
       const importCap = params.gridImportLimitKw;
       if (params.strategy === 'rule_based') {
-        // Rule-based uses grid directly up to cap, only discharges battery above cap
         gridToLoadsKw = Math.min(netLoadRemainingKw, importCap);
         const residualAfterGrid = Math.max(0, netLoadRemainingKw - gridToLoadsKw);
         if (residualAfterGrid > 0 && maxDischargePowerKw > 0) {
@@ -559,7 +637,6 @@ export function runMicrogridSimulation(
           storedEnergyKwh -= batteryToLoadsKw / etaOneWay;
         }
       } else {
-        // Optimization / AI-Optimization shaves peaks with BESS when SoC > 45% (unless outage imminent!)
         const socNow = (storedEnergyKwh / usableCapKwh) * 100;
         const canPeakShave = !upcomingOutageSoon && socNow > 45;
         if (canPeakShave && netLoadRemainingKw > 0) {
@@ -570,9 +647,8 @@ export function runMicrogridSimulation(
         }
         gridToLoadsKw = Math.min(netLoadRemainingKw, importCap);
 
-        // AI-Optimization pre-charges BESS from grid ahead of predicted outage or low-sun window
         const remainingImportHeadroom = Math.max(0, importCap - gridToLoadsKw);
-        const remainingChargeHeadroom = Math.max(0, maxChargePowerKw - pvToBatteryKw);
+        const remainingChargeHeadroom = Math.max(0, maxChargePowerKw - renewToBatteryKw);
         if (
           params.strategy === 'ai_optimization' &&
           upcomingOutageSoon &&
@@ -585,21 +661,19 @@ export function runMicrogridSimulation(
         }
       }
     } else {
-      // Islanded outage mode: discharge BESS to cover deficit
       if (netLoadRemainingKw > 0 && maxDischargePowerKw > 0) {
         const p1NeedNow =
           pre.assetDemands
             .filter((d) => !d.floodIsolated && d.asset.priority === 1)
             .reduce((s, d) => s + d.demandKw, 0) + pre.controlLoad;
-        const p1UnmetNow = Math.max(0, p1NeedNow - pvToLoadsKw);
+        const p1UnmetNow = Math.max(0, p1NeedNow - renewToLoadsKw);
 
         let dischargeLimit = maxDischargePowerKw;
 
         if (params.strategy === 'optimization' || params.strategy === 'ai_optimization') {
-          // Look ahead over next 12 hours (or until grid returns / PV exceeds P1) to reserve P1 energy
           const lookaheadHours = params.strategy === 'ai_optimization' ? 12 : 8;
           let futureP1NetDeficitKwh = 0;
-          let darkHoursCount = 1; // include current hour
+          let darkHoursCount = 1;
           for (let k = 1; k <= lookaheadHours && h + k < horizon; k++) {
             const fut = hourlyPre[h + k];
             if (fut.gridOnline) break;
@@ -607,9 +681,12 @@ export function runMicrogridSimulation(
               fut.assetDemands
                 .filter((d) => !d.floodIsolated && d.asset.priority === 1)
                 .reduce((s, d) => s + d.demandKw, 0) + fut.controlLoad;
-            const futPv = params.strategy === 'ai_optimization' ? fut.pvForecastKw * 0.92 : fut.pvKw * 0.9;
-            if (futP1 > futPv) {
-              futureP1NetDeficitKwh += futP1 - futPv;
+            const futRenew =
+              params.strategy === 'ai_optimization'
+                ? (fut.pvForecastKw + fut.windForecastKw) * 0.92
+                : (fut.pvKw + fut.windKw) * 0.9;
+            if (futP1 > futRenew) {
+              futureP1NetDeficitKwh += futP1 - futRenew;
               darkHoursCount++;
             }
           }
@@ -630,8 +707,7 @@ export function runMicrogridSimulation(
     storedEnergyKwh = clamp(storedEnergyKwh, minEnergyKwh, maxEnergyKwh);
     const socPct = Math.round((storedEnergyKwh / usableCapKwh) * 1000) / 10;
 
-    // Available power to distribute to buildings (excluding control centre overhead)
-    const totalSuppliedInclControl = pvToLoadsKw + batteryToLoadsKw + gridToLoadsKw;
+    const totalSuppliedInclControl = renewToLoadsKw + batteryToLoadsKw + gridToLoadsKw;
     const controlSupplied = Math.min(pre.controlLoad, totalSuppliedInclControl);
     const availableForBuildings = Math.max(0, totalSuppliedInclControl - controlSupplied);
 
@@ -654,21 +730,19 @@ export function runMicrogridSimulation(
     const totalServedKw = Math.round((totalBuildingServed + controlSupplied) * 100) / 100;
     const totalUnservedKw = Math.max(0, Math.round((pre.totalDemandKw - totalServedKw) * 100) / 100);
 
-    // Electrical Network Radial Voltage & Loss Approximation (500 kVA Tx, 0.4 kV buses)
     const txPowerKva = Math.abs(gridToLoadsKw + gridToBatteryKw - gridExportKw) * 1.05;
     const transformerLoadingPct = Math.round((txPowerKva / 500) * 1000) / 10;
 
     const busLoadingRatio = clamp(totalServedKw / 380, 0, 1.4);
-    const pvSupportBoost = clamp((pvToLoadsKw + batteryToLoadsKw) / 300, 0, 1) * 0.015;
+    const renewSupportBoost = clamp((renewToLoadsKw + batteryToLoadsKw) / 300, 0, 1) * 0.015;
     const vB0 = pre.gridOnline ? 1.0 - transformerLoadingPct * 0.00018 : 0.0;
-    const vB1 = clamp((pre.gridOnline ? 0.995 : 1.002) - busLoadingRatio * 0.022 + pvSupportBoost, 0.91, 1.04);
-    const vB2 = clamp((pre.gridOnline ? 0.99 : 0.996) - busLoadingRatio * 0.031 + pvSupportBoost, 0.90, 1.04);
+    const vB1 = clamp((pre.gridOnline ? 0.995 : 1.002) - busLoadingRatio * 0.022 + renewSupportBoost, 0.91, 1.04);
+    const vB2 = clamp((pre.gridOnline ? 0.99 : 0.996) - busLoadingRatio * 0.031 + renewSupportBoost, 0.90, 1.04);
     const vB3 = params.floodSeverityActive
       ? 0.0
-      : clamp((pre.gridOnline ? 0.985 : 0.988) - busLoadingRatio * 0.044 + pvSupportBoost * 0.6, 0.88, 1.03);
+      : clamp((pre.gridOnline ? 0.985 : 0.988) - busLoadingRatio * 0.044 + renewSupportBoost * 0.6, 0.88, 1.03);
 
-    // I²R radial losses (~2.2% to 4.8% depending on feeder loading & local PV offset)
-    const feederFlowKw = gridToLoadsKw + pvToLoadsKw * 0.55 + batteryToLoadsKw * 0.55;
+    const feederFlowKw = gridToLoadsKw + renewToLoadsKw * 0.55 + batteryToLoadsKw * 0.55;
     const distributionLossesKw = Math.round((0.028 * feederFlowKw * (0.7 + 0.5 * busLoadingRatio)) * 100) / 100;
 
     let networkStatus: HourlySimulationStep['networkStatus'] = 'Nominal';
@@ -682,7 +756,7 @@ export function runMicrogridSimulation(
       networkStatus = 'High Load';
     }
 
-    const batteryNetKw = Math.round((pvToBatteryKw + gridToBatteryKw - batteryToLoadsKw) * 100) / 100;
+    const batteryNetKw = Math.round((renewToBatteryKw + gridToBatteryKw - batteryToLoadsKw) * 100) / 100;
     const avgCriticalLoadKw = Math.max(15, p1DemandKw + pre.controlLoad);
     const backupHours = Math.round(((storedEnergyKwh - minEnergyKwh) / avgCriticalLoadKw) * 10) / 10;
 
@@ -696,9 +770,15 @@ export function runMicrogridSimulation(
       forecastIrradianceWm2: pre.forecastIrradianceWm2,
       cellTempC: pre.cellTempC,
       pvPotentialKw: pre.pvKw,
-      pvGenerationKw: Math.round((pvToLoadsKw + pvToBatteryKw + gridExportKw) * 100) / 100,
+      pvGenerationKw: Math.round((pvToLoadsKw + pvToBatteryKw + pvExportKw) * 100) / 100,
       pvForecastKw: pre.pvForecastKw,
       pvCurtailmentKw: Math.round(pvCurtailmentKw * 100) / 100,
+      windSpeedMs: pre.windSpeedMs,
+      windRotorRpm: pre.windRotorRpm,
+      windPotentialKw: pre.windKw,
+      windGenerationKw: Math.round((windToLoadsKw + windToBatteryKw + windExportKw) * 100) / 100,
+      windForecastKw: pre.windForecastKw,
+      windStatus: pre.windStatus,
       batteryPowerKw: batteryNetKw,
       batterySocPct: socPct,
       batteryBackupHours: Math.max(0, backupHours),
@@ -707,6 +787,8 @@ export function runMicrogridSimulation(
       gridExportKw: Math.round(gridExportKw * 100) / 100,
       flowPvToLoadsKw: Math.round(pvToLoadsKw * 100) / 100,
       flowPvToBatteryKw: Math.round(pvToBatteryKw * 100) / 100,
+      flowWindToLoadsKw: Math.round(windToLoadsKw * 100) / 100,
+      flowWindToBatteryKw: Math.round(windToBatteryKw * 100) / 100,
       flowBatteryToLoadsKw: Math.round(batteryToLoadsKw * 100) / 100,
       flowGridToLoadsKw: Math.round((gridToLoadsKw + gridToBatteryKw) * 100) / 100,
       flowGridExportKw: Math.round(gridExportKw * 100) / 100,
@@ -751,6 +833,7 @@ function summarizeSimulation(
 ): SimulationSummaryMetrics {
   const totalDemandKwh = steps.reduce((s, st) => s + st.totalDemandKw, 0);
   const solarGenerationKwh = steps.reduce((s, st) => s + st.pvGenerationKw, 0);
+  const windGenerationKwh = steps.reduce((s, st) => s + st.windGenerationKw, 0);
   const gridImportKwh = steps.reduce((s, st) => s + st.gridImportKw, 0);
   const gridExportKwh = steps.reduce((s, st) => s + st.gridExportKw, 0);
   const batteryThroughputKwh = steps.reduce((s, st) => s + Math.abs(st.batteryPowerKw), 0) / 2;
@@ -765,7 +848,6 @@ function summarizeSimulation(
   const p3Demand = steps.reduce((s, st) => s + st.p3DemandKw, 0);
   const p3Served = steps.reduce((s, st) => s + st.p3ServedKw, 0);
 
-  // Household & Essential access
   let hhDemand = 0;
   let hhServed = 0;
   for (const st of steps) {
@@ -783,7 +865,6 @@ function summarizeSimulation(
   const p3Pct = p3Demand > 0 ? Math.round((p3Served / p3Demand) * 1000) / 10 : 100;
   const totalCommunityDemandServedPct = totalDemandKwh > 0 ? Math.round((totalServedKwh / totalDemandKwh) * 1000) / 10 : 100;
 
-  // Jain's Fairness Index across the 7 sector fulfillment ratios (or all non-isolated building sectors)
   const sectorTotals = new Map<BuildingSector, { d: number; s: number }>();
   for (const st of steps) {
     for (const a of st.allocations) {
@@ -816,25 +897,25 @@ function summarizeSimulation(
 
   // Economic Calculations (Annualized from simulated horizon)
   const pvCapex = params.pvCapacityKwp * 950;
+  const windCapex = (params.windCapacityKw ?? 0) * 1850;
   const bessCapex = params.batteryCapacityKwh * 320;
-  const bosCapex = 48000; // Transformer, EMS SCADA, switchgear, feeders
-  const capexUsd = Math.round(pvCapex + bessCapex + bosCapex);
+  const bosCapex = 52000; // Transformers, SCADA/AI hub, switchgear, smart meters, feeders
+  const capexUsd = Math.round(pvCapex + windCapex + bessCapex + bosCapex);
 
-  const crf = (0.08 * Math.pow(1.08, 20)) / (Math.pow(1.08, 20) - 1); // ~0.10185
-  const annualReplacementReserve = (bessCapex * 0.65) / Math.pow(1.08, 10) * crf;
-  const annualOpexUsd = Math.round(pvCapex * 0.015 + bessCapex * 0.012 + 3200);
+  const crf = (0.08 * Math.pow(1.08, 20)) / (Math.pow(1.08, 20) - 1);
+  const annualReplacementReserve = ((bessCapex * 0.65) / Math.pow(1.08, 10)) * crf;
+  const annualOpexUsd = Math.round(pvCapex * 0.015 + windCapex * 0.025 + bessCapex * 0.012 + 3400);
   const scaleToYear = 365 / (steps.length / 24);
   const annualGridCostUsd = gridImportKwh * scaleToYear * 0.065 - gridExportKwh * scaleToYear * 0.04;
   const annualizedCostUsd = Math.round(capexUsd * crf + annualReplacementReserve + annualOpexUsd + Math.max(0, annualGridCostUsd));
   const annualServedKwh = Math.max(1, totalServedKwh * scaleToYear);
   const lcoeUsdPerKwh = Math.round((annualizedCostUsd / annualServedKwh) * 1000) / 1000;
 
-  const annualSolarSelfConsumedKwh = Math.max(0, solarGenerationKwh - gridExportKwh) * scaleToYear;
-  const gridTariffSavingsUsdPerYr = Math.round(annualSolarSelfConsumedKwh * 0.065);
+  const annualRenewSelfConsumedKwh = Math.max(0, solarGenerationKwh + windGenerationKwh - gridExportKwh) * scaleToYear;
+  const gridTariffSavingsUsdPerYr = Math.round(annualRenewSelfConsumedKwh * 0.065);
   const netAnnualCashflow = gridTariffSavingsUsdPerYr - annualOpexUsd;
   const estimatedPaybackYears = netAnnualCashflow > 500 ? Math.round((capexUsd / netAnnualCashflow) * 10) / 10 : null;
 
-  // Resilience metrics
   const islandedSteps = steps.filter((s) => !s.gridConnected);
   const autonomousHours = islandedSteps.filter((s) => s.p1ServedKw >= s.p1DemandKw * 0.95).length;
   const recoveryTimeHours = params.outageDurationHours > 0 ? (params.gridConnected ? 0 : 0.25) : 0;
@@ -842,6 +923,7 @@ function summarizeSimulation(
   return {
     totalDemandKwh: Math.round(totalDemandKwh * 10) / 10,
     solarGenerationKwh: Math.round(solarGenerationKwh * 10) / 10,
+    windGenerationKwh: Math.round(windGenerationKwh * 10) / 10,
     gridImportKwh: Math.round(gridImportKwh * 10) / 10,
     gridExportKwh: Math.round(gridExportKwh * 10) / 10,
     batteryThroughputKwh: Math.round(batteryThroughputKwh * 10) / 10,
@@ -910,7 +992,6 @@ export function getRecommendedOptimalSizing(params: SimulationParams): {
   projectedLcoeUsd: number;
   rationale: string;
 } {
-  // Lightweight grid-search across PV & BESS sizes for current demand profile under 24h outage stress
   const pvCandidates = [240, 320, 400, 480];
   const bessCandidates = [480, 640, 800, 960];
 
@@ -954,7 +1035,7 @@ export function getRecommendedOptimalSizing(params: SimulationParams): {
     optimalBatteryKwh: bestBess,
     projectedCriticalAvailabilityPct: bestCrit,
     projectedLcoeUsd: bestLcoe,
-    rationale: `Grid-sweep across 16 PV/BESS pairs under 24h islanded stress balances 100% Priority-1 resilience, household equity, and LCOE minimization (Prototype sweep).`,
+    rationale: `Grid-sweep across 16 PV/BESS pairs (+ ${params.windCapacityKw} kW wind) under 24h islanded stress balances 100% Priority-1 resilience, household equity, and LCOE minimization (Prototype sweep).`,
   };
 }
 

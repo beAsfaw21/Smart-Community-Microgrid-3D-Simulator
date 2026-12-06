@@ -41,6 +41,7 @@ export const ResearchAnalyticsView: React.FC<ResearchAnalyticsViewProps> = ({
         time: s.label,
         demand: s.totalDemandKw,
         pv: s.pvGenerationKw,
+        wind: s.windGenerationKw,
         grid: s.gridImportKw,
         bessDis: Math.max(0, -s.batteryPowerKw),
         soc: s.batterySocPct,
@@ -77,6 +78,7 @@ export const ResearchAnalyticsView: React.FC<ResearchAnalyticsViewProps> = ({
 
   const costBreakdown = [
     { item: 'Solar PV CAPEX', amount: params.pvCapacityKwp * 950 },
+    { item: 'Wind CAPEX (Prop.)', amount: params.windCapacityKw * 1850 },
     { item: 'BESS CAPEX', amount: params.batteryCapacityKwh * 320 },
     { item: 'Balance of System', amount: 48000 },
     { item: 'Annualized Total Cost', amount: m.annualizedCostUsd },
@@ -132,9 +134,9 @@ export const ResearchAnalyticsView: React.FC<ResearchAnalyticsViewProps> = ({
               help="Sum of hourly electricity requested across all 7 community sectors."
             />
             <ExplainedMetric
-              label="Solar Generation"
-              value={`${m.solarGenerationKwh.toFixed(0)} kWh`}
-              help="Clean energy harvested by the PV field after temperature and inverter losses."
+              label="Solar + Wind Gen"
+              value={`${(m.solarGenerationKwh + m.windGenerationKwh).toFixed(0)} kWh`}
+              help={`Solar PV ${m.solarGenerationKwh.toFixed(0)} kWh + Proposed Wind ${m.windGenerationKwh.toFixed(0)} kWh.`}
               accent="text-amber-300"
             />
             <ExplainedMetric
@@ -198,6 +200,7 @@ export const ResearchAnalyticsView: React.FC<ResearchAnalyticsViewProps> = ({
                     <Tooltip contentStyle={{ backgroundColor: '#0B0F17', borderColor: '#334155', fontSize: 11 }} />
                     <Legend wrapperStyle={{ fontSize: 11 }} />
                     <Area type="monotone" dataKey="pv" name="Solar PV" stackId="1" stroke="#F59E0B" fill="#F59E0B" fillOpacity={0.35} isAnimationActive={false} />
+                    <Area type="monotone" dataKey="wind" name="Wind (Prop.)" stackId="1" stroke="#34D399" fill="#34D399" fillOpacity={0.35} isAnimationActive={false} />
                     <Area type="monotone" dataKey="bessDis" name="BESS Discharge" stackId="1" stroke="#06B6D4" fill="#06B6D4" fillOpacity={0.35} isAnimationActive={false} />
                     <Area type="monotone" dataKey="grid" name="Grid Import" stackId="1" stroke="#3B82F6" fill="#3B82F6" fillOpacity={0.3} isAnimationActive={false} />
                     <Line type="monotone" dataKey="demand" name="Total Demand" stroke="#F8FAFC" strokeWidth={2} dot={false} isAnimationActive={false} />

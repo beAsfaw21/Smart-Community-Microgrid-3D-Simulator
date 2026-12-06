@@ -2,16 +2,18 @@ import React, { useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { Line } from '@react-three/drei';
-import { HourlySimulationStep } from '../../types/microgrid';
+import { HourlySimulationStep, MicrogridAsset } from '../../types/microgrid';
 
 export const FLOW_COLORS = {
   pvToLoads: '#F59E0B',      // Solar Amber
+  windToLoads: '#34D399',    // Wind Emerald-Mint
   pvToBess: '#10B981',       // Charge Emerald
   bessToLoads: '#06B6D4',    // BESS Discharge Cyan
   gridToLoads: '#3B82F6',    // Grid Import Blue
   gridExport: '#A855F7',     // Grid Export Violet
   curtailed: '#FB923C',      // Curtailed Orange
   unserved: '#EF4444',       // Unserved / Outage Red
+  comms: '#C084FC',          // SCADA Comms Telemetry Link
 };
 
 interface FlowPath {
@@ -76,7 +78,7 @@ const AnimatedFlowTrack: React.FC<{ path: FlowPath; speedMult: number; isPlaying
         color={path.color}
         lineWidth={Math.min(2.6, 1.2 + path.powerKw / 120)}
         transparent
-        opacity={0.72}
+        opacity={0.74}
       />
       <instancedMesh
         ref={meshRef}
@@ -85,6 +87,78 @@ const AnimatedFlowTrack: React.FC<{ path: FlowPath; speedMult: number; isPlaying
       >
         <sphereGeometry args={[0.85, 8, 8]} />
         <meshBasicMaterial color={path.color} />
+      </instancedMesh>
+    </group>
+  );
+};
+
+// Toggleable SCADA & AI-EMS Communication Telemetry Overlay
+export const CommunicationNetworkOverlay: React.FC<{
+  assets: MicrogridAsset[];
+  visible: boolean;
+  floodActive: boolean;
+  isPlaying: boolean;
+}> = ({ assets, visible, floodActive, isPlaying }) => {
+  const hubPos: [number, number, number] = [-11.8, 7.2, 8.8];
+  const packetMeshRef = useRef<THREE.InstancedMesh>(null);
+  const phaseRef = useRef(0);
+
+  const links = useMemo(() => {
+    return assets
+      .filter((a) => a.id !== 'control_centre' && (a.commsConnected || a.type === 'sensor'))
+      .map((a) => {
+        const yOff = a.type === 'wind_turbine' ? 24.8 : a.type === 'sensor' ? 2.6 : a.footprint[1] * 0.75 + 0.6;
+        const target: [number, number, number] = [a.position[0], yOff, a.position[2]];
+        const mid: [number, number, number] = [
+          (hubPos[0] + target[0]) / 2,
+          Math.max(hubPos[1], target[1]) + 2.4,
+          (hubPos[2] + target[2]) / 2,
+        ];
+        const faulted = floodActive && a.floodExposed;
+        return {
+          id: a.id,
+          points: [target, mid, hubPos] as [number, number, number][],
+          color: faulted ? '#F59E0B' : FLOW_COLORS.comms,
+        };
+      });
+  }, [assets, floodActive]);
+
+  useFrame((_, delta) => {
+    if (!visible || !packetMeshRef.current || links.length === 0) return;
+    if (isPlaying) {
+      phaseRef.current = (phaseRef.current + Math.min(delta, 0.05) * 0.48) % 1;
+    }
+    for (let i = 0; i < links.length; i++) {
+      const t = (phaseRef.current + (i * 0.19) % 1) % 1;
+      samplePolyline(links[i].points, t, _pos);
+      _dummy.position.copy(_pos);
+      _dummy.scale.setScalar(0.14);
+      _dummy.updateMatrix();
+      packetMeshRef.current.setMatrixAt(i, _dummy.matrix);
+    }
+    packetMeshRef.current.instanceMatrix.needsUpdate = true;
+  });
+
+  if (!visible || links.length === 0) return null;
+
+  return (
+    <group>
+      {links.map((lk) => (
+        <Line
+          key={`comms_${lk.id}`}
+          points={lk.points}
+          color={lk.color}
+          lineWidth={1.1}
+          dashed
+          dashSize={0.9}
+          gapSize={0.65}
+          transparent
+          opacity={0.55}
+        />
+      ))}
+      <instancedMesh ref={packetMeshRef} args={[undefined, undefined, links.length]} frustumCulled={false}>
+        <sphereGeometry args={[0.75, 6, 6]} />
+        <meshBasicMaterial color={FLOW_COLORS.comms} />
       </instancedMesh>
     </group>
   );
@@ -104,12 +178,23 @@ export const EnergyFlowParticles: React.FC<{
   const paths = useMemo<FlowPath[]>(() => {
     const list: FlowPath[] = [];
 
-    // 1. Grid Import / Export (Substation -> Main 500 kVA Tx -> Control Bus)
+    // 1. HV Transmission Corridor -> EEU Substation -> Main 500 kVA Tx -> Control Bus
     if (step.gridConnected && step.flowGridToLoadsKw > 0.2) {
+      list.push({
+        id: 'hv_to_substation',
+        points: [
+          [-56, 10.2, -52],
+          [-56, 10.2, -37],
+          [-56, 6.1, -27.4],
+          [-56, 5.2, -18.8],
+        ],
+        color: FLOW_COLORS.gridToLoads,
+        powerKw: step.flowGridToLoadsKw,
+      });
       list.push({
         id: 'grid_import',
         points: [
-          [-56, 5.2, -20],
+          [-56, 5.2, -18.8],
           [-38, 3.3, -22],
           [-14, 3.8, 10],
         ],
@@ -124,14 +209,14 @@ export const EnergyFlowParticles: React.FC<{
           [-31, 1.8, 22],
           [-20, 2.6, 18],
           [-38, 3.3, -22],
-          [-56, 5.2, -20],
+          [-56, 5.2, -18.8],
         ],
         color: FLOW_COLORS.gridExport,
         powerKw: step.flowGridExportKw,
       });
     }
 
-    // 2. Solar PV -> BESS
+    // 2. Solar PV -> BESS & Control AC Bus
     if (step.flowPvToBatteryKw > 0.2) {
       list.push({
         id: 'pv_to_bess',
@@ -145,7 +230,6 @@ export const EnergyFlowParticles: React.FC<{
       });
     }
 
-    // 3. Solar PV -> Control AC Bus
     if (step.flowPvToLoadsKw > 0.2) {
       list.push({
         id: 'pv_to_hub',
@@ -156,6 +240,33 @@ export const EnergyFlowParticles: React.FC<{
         ],
         color: FLOW_COLORS.pvToLoads,
         powerKw: step.flowPvToLoadsKw,
+      });
+    }
+
+    // 3. Wind Turbine -> Control AC Bus & Wind -> BESS Charging
+    if (step.flowWindToLoadsKw > 0.2) {
+      list.push({
+        id: 'wind_to_hub',
+        points: [
+          [45.1, 2.0, -41.8],
+          [28, 4.4, -22],
+          [-14, 3.8, 10],
+        ],
+        color: FLOW_COLORS.windToLoads,
+        powerKw: step.flowWindToLoadsKw,
+      });
+    }
+    if (step.flowWindToBatteryKw > 0.2) {
+      list.push({
+        id: 'wind_to_bess',
+        points: [
+          [45.1, 2.0, -41.8],
+          [28, 4.4, -22],
+          [-14, 3.8, 10],
+          [-20, 2.6, 18],
+        ],
+        color: FLOW_COLORS.pvToBess,
+        powerKw: step.flowWindToBatteryKw,
       });
     }
 
@@ -173,17 +284,19 @@ export const EnergyFlowParticles: React.FC<{
       });
     }
 
+    const totalRenewToLoads = step.flowPvToLoadsKw + step.flowWindToLoadsKw;
     const feederColor =
-      step.flowPvToLoadsKw >= step.flowBatteryToLoadsKw &&
-      step.flowPvToLoadsKw >= step.flowGridToLoadsKw
-        ? FLOW_COLORS.pvToLoads
+      totalRenewToLoads >= step.flowBatteryToLoadsKw && totalRenewToLoads >= step.flowGridToLoadsKw
+        ? step.flowWindToLoadsKw > step.flowPvToLoadsKw
+          ? FLOW_COLORS.windToLoads
+          : FLOW_COLORS.pvToLoads
         : step.flowBatteryToLoadsKw >= step.flowGridToLoadsKw
         ? FLOW_COLORS.bessToLoads
         : FLOW_COLORS.gridToLoads;
 
     const totalDownstreamKw = step.totalServedKw;
 
-    // 5. Control Bus -> Health Centre & North/South Homes
+    // 5. Control Bus -> Health Centre & North/South Homes & Shelter
     if (isPowered('bldg_health_centre')) {
       list.push({
         id: 'hub_to_health',

@@ -16,7 +16,11 @@ import {
 import { AdamaEnvironment } from './AdamaEnvironment';
 import { Asset3DModel, LAYER_CLASS_COLORS } from './AdamaStructures';
 import { OverheadDistributionNetwork } from './ElectricalEquipment';
-import { EnergyFlowParticles, FLOW_COLORS } from './EnergyFlowParticles';
+import {
+  CommunicationNetworkOverlay,
+  EnergyFlowParticles,
+  FLOW_COLORS,
+} from './EnergyFlowParticles';
 
 class WebGLErrorBoundary extends Component<
   { children: React.ReactNode },
@@ -49,21 +53,23 @@ class WebGLErrorBoundary extends Component<
 export type CameraModeId =
   | 'aerial'
   | 'street'
-  | 'engineering'
+  | 'electrical'
   | 'substation'
-  | 'infrastructure'
+  | 'ai_control'
+  | 'renewables'
   | 'underground';
 
 const CAMERA_MODES: Record<
   CameraModeId,
   { pos: [number, number, number]; target: [number, number, number]; label: string }
 > = {
-  aerial: { pos: [-54, 42, 86], target: [-2, 1, -2], label: 'Aerial' },
-  street: { pos: [-2.2, 1.75, 26], target: [-2.2, 1.9, -12], label: 'Street Walk' },
-  engineering: { pos: [-22, 26, 44], target: [-2, 2, 0], label: 'Engineering' },
-  substation: { pos: [-40, 14, 4], target: [-51, 2.2, -22], label: 'Substation' },
-  infrastructure: { pos: [-38, 34, 58], target: [-4, 2, 0], label: 'Infrastructure' },
-  underground: { pos: [-32, 26, 40], target: [-22, -1, 6], label: 'Underground' },
+  aerial: { pos: [-56, 44, 88], target: [-2, 1, -4], label: 'Aerial' },
+  street: { pos: [-2.2, 1.75, 28], target: [-2.2, 1.9, -12], label: 'Street Walk' },
+  electrical: { pos: [-26, 32, 52], target: [-4, 2, -4], label: 'Electrical' },
+  substation: { pos: [-37, 15, 2], target: [-54, 3.2, -26], label: 'Substation' },
+  ai_control: { pos: [-14, 2.55, 19.2], target: [-14, 1.95, 10], label: 'AI Control' },
+  renewables: { pos: [-72, 26, 46], target: [4, 9, -18], label: 'Renewables' },
+  underground: { pos: [-30, 26, 42], target: [-16, -1, 4], label: 'Underground' },
 };
 
 const detectSoftwareWebGL = (): boolean => {
@@ -82,7 +88,6 @@ const detectSoftwareWebGL = (): boolean => {
   }
 };
 
-// Scratch vectors for WASD street walk (zero per-frame allocations)
 const _forward = new THREE.Vector3();
 const _right = new THREE.Vector3();
 const _move = new THREE.Vector3();
@@ -95,7 +100,8 @@ const SceneEnvironmentAndRig: React.FC<{
   cameraMode: CameraModeId;
   modeVersion: number;
   isPlaying: boolean;
-}> = ({ step, cloudCoverPct, isSoftwareGl, cameraMode, modeVersion, isPlaying }) => {
+  darkBackdrop: boolean;
+}> = ({ step, cloudCoverPct, isSoftwareGl, cameraMode, modeVersion, isPlaying, darkBackdrop }) => {
   const { gl, scene, camera, invalidate } = useThree();
   const controlsRef = useRef<OrbitControlsImpl>(null);
   const transitioningRef = useRef(false);
@@ -134,7 +140,6 @@ const SceneEnvironmentAndRig: React.FC<{
     };
   }, [skyObj]);
 
-  // Dynamic sun position
   const hour = step.hourOfDay;
   const isDay = hour >= 6 && hour <= 18;
   const sunPhase = isDay ? ((hour - 6) / 12) * Math.PI : Math.PI / 2;
@@ -148,7 +153,7 @@ const SceneEnvironmentAndRig: React.FC<{
     u['turbidity'].value = 3.5 + (cloudCoverPct / 100) * 6.5;
   }, [skyObj, sunX, sunY, sunZ, cloudCoverPct]);
 
-  // Keyboard listener for WASD / Arrow movement in Street Walk mode
+  // WASD / Arrow movement in Street Walk mode
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
@@ -181,13 +186,12 @@ const SceneEnvironmentAndRig: React.FC<{
     return () => window.clearInterval(timer);
   }, [isSoftwareGl, isPlaying, invalidate, step.hourIndex]);
 
-  // Smooth camera transition when switching modes (instant snap in software WebGL or Street Walk so eye-level is crisp)
   useEffect(() => {
     if (modeVersion === 0) return;
     const preset = CAMERA_MODES[cameraMode];
     desiredPosRef.current.set(...preset.pos);
     desiredTargetRef.current.set(...preset.target);
-    if (controlsRef.current && (isSoftwareGl || cameraMode === 'street')) {
+    if (controlsRef.current && (isSoftwareGl || cameraMode === 'street' || cameraMode === 'ai_control')) {
       camera.position.copy(desiredPosRef.current);
       controlsRef.current.target.copy(desiredTargetRef.current);
       controlsRef.current.update();
@@ -217,7 +221,6 @@ const SceneEnvironmentAndRig: React.FC<{
       }
     }
 
-    // WASD / Arrow walking
     const keys = keysPressedRef.current;
     if (keys.size > 0) {
       camera.getWorldDirection(_forward);
@@ -252,20 +255,20 @@ const SceneEnvironmentAndRig: React.FC<{
 
   return (
     <>
-      {isDay ? (
+      {isDay && !darkBackdrop ? (
         <>
           <primitive object={skyObj} />
-          <fog attach="fog" args={[dayFogColor, 125, 290]} />
+          <fog attach="fog" args={[dayFogColor, 135, 310]} />
         </>
       ) : (
         <>
           <color attach="background" args={[nightSky]} />
-          <fog attach="fog" args={[nightSky, 110, 250]} />
+          <fog attach="fog" args={[nightSky, 130, 300]} />
         </>
       )}
 
       <hemisphereLight
-        args={[isDay ? '#BAE6FD' : '#334155', '#5C4A38', isDay ? 0.62 : 0.36]}
+        args={[isDay ? '#BAE6FD' : '#334155', '#5C4A38', isDay ? 0.64 : 0.38]}
       />
       <directionalLight
         position={[sunX, sunY, sunZ]}
@@ -273,10 +276,10 @@ const SceneEnvironmentAndRig: React.FC<{
         color={isDay ? (hour < 8 || hour > 16 ? '#FDBA74' : '#FFF7ED') : '#94A3B8'}
         castShadow={!isSoftwareGl}
         shadow-mapSize={[1024, 1024]}
-        shadow-camera-left={-78}
-        shadow-camera-right={78}
-        shadow-camera-top={78}
-        shadow-camera-bottom={-78}
+        shadow-camera-left={-82}
+        shadow-camera-right={82}
+        shadow-camera-top={82}
+        shadow-camera-bottom={-82}
         shadow-bias={-0.0005}
       />
       <directionalLight position={[55, 28, -50]} intensity={0.28} color="#93C5FD" />
@@ -287,9 +290,9 @@ const SceneEnvironmentAndRig: React.FC<{
         enableDamping={!isSoftwareGl}
         dampingFactor={0.07}
         maxPolarAngle={cameraMode === 'street' ? Math.PI / 1.75 : Math.PI / 2.08}
-        minDistance={cameraMode === 'street' ? 0.5 : 8}
-        maxDistance={175}
-        target={[-2, 1, -2]}
+        minDistance={cameraMode === 'street' || cameraMode === 'ai_control' ? 0.5 : 8}
+        maxDistance={185}
+        target={[-2, 1, -4]}
         onStart={() => {
           transitioningRef.current = false;
         }}
@@ -299,7 +302,6 @@ const SceneEnvironmentAndRig: React.FC<{
   );
 };
 
-// Crisp 3D distance readout badge for the Distance Measurement Tool
 const MeasureDistanceOverlay: React.FC<{
   points: [number, number, number][];
 }> = ({ points }) => {
@@ -381,6 +383,7 @@ const MeasureDistanceOverlay: React.FC<{
 interface AdamaNeighborhoodSceneProps {
   assets: MicrogridAsset[];
   step: HourlySimulationStep;
+  allSteps?: HourlySimulationStep[];
   params?: SimulationParams;
   selectedAssetId: string;
   onSelectAsset: (id: string) => void;
@@ -395,6 +398,7 @@ interface AdamaNeighborhoodSceneProps {
 export const AdamaNeighborhoodScene: React.FC<AdamaNeighborhoodSceneProps> = ({
   assets,
   step,
+  allSteps = [step],
   params = DEFAULT_SIMULATION_PARAMS,
   selectedAssetId,
   onSelectAsset,
@@ -409,6 +413,9 @@ export const AdamaNeighborhoodScene: React.FC<AdamaNeighborhoodSceneProps> = ({
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [showLabels, setShowLabels] = useState(true);
   const [showProvenanceRings, setShowProvenanceRings] = useState(true);
+  const [showCommsNetwork, setShowCommsNetwork] = useState(true);
+  const [showBuildings, setShowBuildings] = useState(true);
+  const [showTerrain, setShowTerrain] = useState(true);
   const [cameraMode, setCameraMode] = useState<CameraModeId>('aerial');
   const [modeVersion, setModeVersion] = useState(0);
   const [measureMode, setMeasureMode] = useState(false);
@@ -416,7 +423,6 @@ export const AdamaNeighborhoodScene: React.FC<AdamaNeighborhoodSceneProps> = ({
   const [contextLost, setContextLost] = useState(false);
 
   const isNight = step.hourOfDay < 6 || step.hourOfDay > 18;
-  const showBuildings = cameraMode !== 'infrastructure';
   const undergroundView = cameraMode === 'underground';
 
   const connectedSets = useMemo(
@@ -427,6 +433,19 @@ export const AdamaNeighborhoodScene: React.FC<AdamaNeighborhoodSceneProps> = ({
   const handleModeClick = (id: CameraModeId) => {
     setCameraMode(id);
     setModeVersion((v) => v + 1);
+    if (id === 'electrical') {
+      setShowBuildings(false);
+    } else if (id === 'aerial' || id === 'street' || id === 'underground' || id === 'renewables' || id === 'ai_control' || id === 'substation') {
+      setShowBuildings(true);
+      setShowTerrain(true);
+    }
+    if (id === 'ai_control') {
+      onSelectAsset('control_centre');
+    } else if (id === 'substation') {
+      onSelectAsset('substation_eeu');
+    } else if (id === 'renewables') {
+      onSelectAsset('wind_turbine_north');
+    }
   };
 
   const handleSceneMeasureClick = (e: ThreeEvent<MouseEvent>) => {
@@ -458,7 +477,7 @@ export const AdamaNeighborhoodScene: React.FC<AdamaNeighborhoodSceneProps> = ({
           frameloop={isSoftwareGl ? 'demand' : 'always'}
           dpr={isSoftwareGl ? 1 : [1, 2]}
           shadows={!isSoftwareGl}
-          camera={{ position: CAMERA_MODES.aerial.pos, fov: 44, near: 0.3, far: 600 }}
+          camera={{ position: CAMERA_MODES.aerial.pos, fov: 44, near: 0.3, far: 650 }}
           gl={{
             antialias: !isSoftwareGl,
             powerPreference: 'high-performance',
@@ -474,9 +493,7 @@ export const AdamaNeighborhoodScene: React.FC<AdamaNeighborhoodSceneProps> = ({
             });
             dom.addEventListener('webglcontextrestored', () => setContextLost(false));
           }}
-          onPointerMissed={() => {
-            // Keep selected asset intact
-          }}
+          onPointerMissed={() => {}}
         >
           <SceneEnvironmentAndRig
             step={step}
@@ -485,6 +502,7 @@ export const AdamaNeighborhoodScene: React.FC<AdamaNeighborhoodSceneProps> = ({
             cameraMode={cameraMode}
             modeVersion={modeVersion}
             isPlaying={isPlaying}
+            darkBackdrop={!showTerrain || undergroundView}
           />
 
           <group onClick={handleSceneMeasureClick}>
@@ -498,6 +516,7 @@ export const AdamaNeighborhoodScene: React.FC<AdamaNeighborhoodSceneProps> = ({
               speedMult={speedMult}
               undergroundView={undergroundView}
               showBuildings={showBuildings}
+              showTerrain={showTerrain}
             />
 
             <OverheadDistributionNetwork
@@ -507,12 +526,21 @@ export const AdamaNeighborhoodScene: React.FC<AdamaNeighborhoodSceneProps> = ({
               visible={!undergroundView}
             />
 
+            <CommunicationNetworkOverlay
+              assets={assets}
+              visible={showCommsNetwork && !undergroundView}
+              floodActive={floodActive}
+              isPlaying={isPlaying}
+            />
+
             {assets.map((asset) => {
               const alloc = step.allocations.find((a) => a.assetId === asset.id);
               return (
                 <Asset3DModel
                   key={asset.id}
                   asset={asset}
+                  allAssets={assets}
+                  allSteps={allSteps}
                   allocation={alloc}
                   step={step}
                   params={params}
@@ -521,9 +549,12 @@ export const AdamaNeighborhoodScene: React.FC<AdamaNeighborhoodSceneProps> = ({
                   isUpstream={connectedSets.upstream.has(asset.id)}
                   isDownstream={connectedSets.downstream.has(asset.id)}
                   showLabels={showLabels}
+                  suppressLabels={cameraMode === 'ai_control'}
                   showProvenanceRings={showProvenanceRings}
                   showBuildings={showBuildings}
                   isNight={isNight}
+                  isPlaying={isPlaying}
+                  speedMult={speedMult}
                   onSelect={(id) => {
                     if (!measureMode) onSelectAsset(id);
                   }}
@@ -544,14 +575,14 @@ export const AdamaNeighborhoodScene: React.FC<AdamaNeighborhoodSceneProps> = ({
         </Canvas>
       </WebGLErrorBoundary>
 
-      {/* Top-Left Camera Modes, Layer Toggles & Distance Tool (Solid dark surface — zero backdrop-blur) */}
-      <div className="absolute top-3 left-3 right-3 sm:right-auto z-10 flex flex-wrap items-center gap-1 bg-[#0B0F17]/95 border border-slate-800 rounded-md p-1.5 max-w-[calc(100%-1.5rem)]">
+      {/* Top-Left 7 Camera Modes & Layer Visibility Toolbar */}
+      <div className="absolute top-3 left-3 right-3 sm:right-auto z-10 flex flex-wrap items-center gap-0.5 bg-[#0B0F17]/95 border border-slate-800 rounded-md px-1.5 py-1 max-w-[calc(100%-1.5rem)]">
         {(Object.keys(CAMERA_MODES) as CameraModeId[]).map((modeKey) => (
           <button
             key={modeKey}
             type="button"
             onClick={() => handleModeClick(modeKey)}
-            className={`px-2 py-1 text-[11px] font-medium rounded transition-colors whitespace-nowrap ${
+            className={`px-1.5 py-0.5 text-[10px] font-medium rounded transition-colors whitespace-nowrap ${
               cameraMode === modeKey
                 ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/40'
                 : 'text-slate-300 hover:bg-slate-800 border border-transparent'
@@ -560,48 +591,93 @@ export const AdamaNeighborhoodScene: React.FC<AdamaNeighborhoodSceneProps> = ({
             {CAMERA_MODES[modeKey].label}
           </button>
         ))}
-        <span className="h-4 w-px bg-slate-800 mx-0.5" aria-hidden="true" />
+        <span className="h-3.5 w-px bg-slate-800 mx-0.5" aria-hidden="true" />
         <button
           type="button"
+          aria-pressed={showBuildings}
+          title={showBuildings ? 'Hide Buildings' : 'Show Buildings'}
+          onClick={() => setShowBuildings((v) => !v)}
+          className={`px-1.5 py-0.5 text-[10px] font-medium rounded border whitespace-nowrap ${
+            showBuildings
+              ? 'bg-slate-800 text-slate-100 border-slate-700'
+              : 'bg-amber-500/15 text-amber-300 border-amber-500/40 line-through'
+          }`}
+        >
+          Bldgs
+        </button>
+        <button
+          type="button"
+          aria-pressed={showTerrain}
+          title={showTerrain ? 'Hide Terrain' : 'Show Terrain'}
+          onClick={() => setShowTerrain((v) => !v)}
+          className={`px-1.5 py-0.5 text-[10px] font-medium rounded border whitespace-nowrap ${
+            showTerrain
+              ? 'bg-slate-800 text-slate-100 border-slate-700'
+              : 'bg-amber-500/15 text-amber-300 border-amber-500/40 line-through'
+          }`}
+        >
+          Terrain
+        </button>
+        <button
+          type="button"
+          aria-pressed={showCommsNetwork}
+          title={showCommsNetwork ? 'Hide SCADA Communication Links' : 'Show SCADA Communication Links'}
+          onClick={() => setShowCommsNetwork((v) => !v)}
+          className={`px-1.5 py-0.5 text-[10px] font-medium rounded border whitespace-nowrap ${
+            showCommsNetwork
+              ? 'bg-purple-500/20 text-purple-200 border-purple-500/40'
+              : 'text-slate-400 border-transparent hover:text-slate-200 line-through'
+          }`}
+        >
+          Comms
+        </button>
+        <button
+          type="button"
+          aria-pressed={showLabels}
+          title={showLabels ? 'Hide 3D Labels' : 'Show 3D Labels'}
           onClick={() => setShowLabels((v) => !v)}
-          className={`px-2 py-1 text-[11px] font-medium rounded border whitespace-nowrap ${
+          className={`px-1.5 py-0.5 text-[10px] font-medium rounded border whitespace-nowrap ${
             showLabels
               ? 'bg-slate-800 text-slate-100 border-slate-700'
-              : 'text-slate-400 border-transparent hover:text-slate-200'
+              : 'text-slate-400 border-transparent hover:text-slate-200 line-through'
           }`}
         >
-          {showLabels ? 'Labels: On' : 'Labels: Off'}
+          Labels
         </button>
         <button
           type="button"
+          aria-pressed={showProvenanceRings}
+          title={showProvenanceRings ? 'Hide Provenance Rings' : 'Show Provenance Rings'}
           onClick={() => setShowProvenanceRings((v) => !v)}
-          className={`px-2 py-1 text-[11px] font-medium rounded border whitespace-nowrap ${
+          className={`px-1.5 py-0.5 text-[10px] font-medium rounded border whitespace-nowrap ${
             showProvenanceRings
               ? 'bg-slate-800 text-slate-100 border-slate-700'
-              : 'text-slate-400 border-transparent hover:text-slate-200'
+              : 'text-slate-400 border-transparent hover:text-slate-200 line-through'
           }`}
         >
-          {showProvenanceRings ? 'Rings: On' : 'Rings: Off'}
+          Rings
         </button>
         <button
           type="button"
+          aria-pressed={measureMode}
+          title="Measure 3D Distance Between Two Points"
           onClick={() => {
             setMeasureMode((v) => !v);
             setMeasurePoints([]);
           }}
-          className={`px-2 py-1 text-[11px] font-medium rounded border whitespace-nowrap ${
+          className={`px-1.5 py-0.5 text-[10px] font-medium rounded border whitespace-nowrap ${
             measureMode
               ? 'bg-amber-500/20 text-amber-200 border-amber-500/50'
               : 'text-slate-300 border-transparent hover:bg-slate-800'
           }`}
         >
-          {measureMode ? 'Measure: Click 2 pts' : 'Measure'}
+          {measureMode ? 'Measure (2 pts)' : 'Measure'}
         </button>
       </div>
 
       {/* Contextual Hint for Street Walk or Measurement */}
       {(cameraMode === 'street' || measureMode) && (
-        <div className="absolute top-14 left-3 z-10 px-2.5 py-1 rounded bg-[#0B0F17]/95 border border-slate-700 text-[11px] text-cyan-200">
+        <div className="absolute top-11 left-3 z-10 px-2.5 py-1 rounded bg-[#0B0F17]/95 border border-slate-700 text-[11px] text-cyan-200">
           {measureMode
             ? measurePoints.length === 0
               ? 'Click start point in 3D scene to measure distance (m)'
@@ -617,14 +693,14 @@ export const AdamaNeighborhoodScene: React.FC<AdamaNeighborhoodSceneProps> = ({
       )}
 
       {/* Bottom-Right Compact Legend */}
-      <div className="hidden lg:flex absolute bottom-3 right-3 z-10 flex-col gap-1.5 bg-[#0B0F17]/95 border border-slate-800 rounded-md px-3 py-2 text-[11px] text-slate-300 max-w-[270px]">
+      <div className="hidden lg:flex absolute bottom-3 right-3 z-10 flex-col gap-1.5 bg-[#0B0F17]/95 border border-slate-800 rounded-md px-3 py-2 text-[11px] text-slate-300 max-w-[290px]">
         <div className="font-semibold text-slate-200 text-[11px] tracking-tight">
-          Conductors, Flows & Provenance
+          Conductors, Flows & SCADA Comms
         </div>
         <div className="grid grid-cols-2 gap-x-3 gap-y-1">
           <div className="flex items-center gap-1.5">
             <span className="w-2.5 h-1 rounded-sm shrink-0 bg-[#38BDF8]" />
-            <span className="truncate">MV 11 kV Feeder</span>
+            <span className="truncate">HV/MV 11 kV Feeder</span>
           </div>
           <div className="flex items-center gap-1.5">
             <span className="w-2.5 h-1 rounded-sm shrink-0 bg-[#94A3B8]" />
@@ -632,11 +708,11 @@ export const AdamaNeighborhoodScene: React.FC<AdamaNeighborhoodSceneProps> = ({
           </div>
           <div className="flex items-center gap-1.5">
             <span className="w-2.5 h-1 rounded-sm shrink-0" style={{ backgroundColor: FLOW_COLORS.pvToLoads }} />
-            <span className="truncate">PV to Loads</span>
+            <span className="truncate">Solar PV Flow</span>
           </div>
           <div className="flex items-center gap-1.5">
-            <span className="w-2.5 h-1 rounded-sm shrink-0" style={{ backgroundColor: FLOW_COLORS.pvToBess }} />
-            <span className="truncate">PV to BESS</span>
+            <span className="w-2.5 h-1 rounded-sm shrink-0" style={{ backgroundColor: FLOW_COLORS.windToLoads }} />
+            <span className="truncate">Wind Gen Flow</span>
           </div>
           <div className="flex items-center gap-1.5">
             <span className="w-2.5 h-1 rounded-sm shrink-0" style={{ backgroundColor: FLOW_COLORS.bessToLoads }} />
@@ -645,6 +721,14 @@ export const AdamaNeighborhoodScene: React.FC<AdamaNeighborhoodSceneProps> = ({
           <div className="flex items-center gap-1.5">
             <span className="w-2.5 h-1 rounded-sm shrink-0" style={{ backgroundColor: FLOW_COLORS.gridToLoads }} />
             <span className="truncate">Grid Import</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <span className="w-2.5 h-1 rounded-sm shrink-0" style={{ backgroundColor: FLOW_COLORS.pvToBess }} />
+            <span className="truncate">BESS Charging</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <span className="w-2.5 h-1 rounded-sm shrink-0" style={{ backgroundColor: FLOW_COLORS.comms }} />
+            <span className="truncate">SCADA Telemetry</span>
           </div>
         </div>
         <div className="border-t border-slate-800 pt-1.5 mt-0.5 grid grid-cols-2 gap-x-2 gap-y-1 text-[10px] text-slate-400">
@@ -662,7 +746,7 @@ export const AdamaNeighborhoodScene: React.FC<AdamaNeighborhoodSceneProps> = ({
 
       {/* Bottom-Left Synthetic Geography Reminder */}
       <div className="absolute bottom-3 left-3 z-10 px-2.5 py-1 rounded bg-[#0B0F17]/90 border border-slate-800 text-[10px] text-slate-400">
-        Adama-inspired synthetic neighborhood · Representative utility ratings · Click any node to trace upstream/downstream
+        Adama synthetic research model · Click any transformer, sensor, wind turbine or control station to inspect
       </div>
     </div>
   );

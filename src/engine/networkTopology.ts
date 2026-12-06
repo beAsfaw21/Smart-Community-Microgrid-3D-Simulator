@@ -31,20 +31,14 @@ export function computeTransformerTelemetry(
   const primaryVoltageKv = asset.primaryVoltageKv ?? 11;
   const secondaryVoltageKv = asset.secondaryVoltageKv ?? 0.4;
 
-  // Determine active kW passing through this specific transformer based on its downstream circuit loads
   let activePowerKw = 0;
   let floodIsolated = false;
 
-  if (asset.id === 'tx_main_11_04') {
-    activePowerKw = step.gridConnected
-      ? Math.abs(step.gridImportKw - step.gridExportKw)
-      : 0;
-  } else if (asset.id === 'substation_eeu') {
+  if (asset.id === 'tx_main_11_04' || asset.id === 'substation_eeu' || asset.id === 'hv_corridor_132') {
     activePowerKw = step.gridConnected
       ? Math.abs(step.gridImportKw - step.gridExportKw)
       : 0;
   } else {
-    // Pole-mounted transformer serving specific downstream building assets
     const downstreamIds = asset.downstreamIds ?? [];
     const downstreamAllocs = step.allocations.filter((a) => downstreamIds.includes(a.assetId));
     activePowerKw = downstreamAllocs.reduce((sum, a) => sum + a.allocatedKw, 0);
@@ -58,7 +52,6 @@ export function computeTransformerTelemetry(
   const apparentPowerKva = Math.round((activePowerKw / POWER_FACTOR) * 100) / 100;
   const loadingPct = Math.round((apparentPowerKva / ratedKva) * 1000) / 10;
 
-  // Modelled transformer losses: no-load core loss (~0.28% of rated kVA when energized) + I²R copper loss (~1.1% at 100% load)
   const energized =
     !floodIsolated &&
     (asset.type === 'pole_transformer'
@@ -75,7 +68,6 @@ export function computeTransformerTelemetry(
       ? 98.5
       : 0;
 
-  // Modelled IEEE/IEC top-oil temperature estimate: ambient + core rise + load^1.6 copper rise
   const oilTempC = energized
     ? Math.round((params.ambientTempC + 10 + 36 * Math.pow(Math.min(1.4, loadRatio), 1.6)) * 10) / 10
     : Math.round(params.ambientTempC * 10) / 10;

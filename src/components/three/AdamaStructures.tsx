@@ -8,6 +8,7 @@ import {
   SpatialLayerClass,
 } from '../../types/microgrid';
 import { computeTransformerTelemetry } from '../../engine/networkTopology';
+import { computeSensorTelemetry } from '../../engine/sensorTelemetry';
 import {
   CommunityCentreModel,
   HealthCentreModel,
@@ -20,10 +21,13 @@ import {
 import {
   BessFacilityModel,
   ControlCentreModel,
+  HvTransmissionCorridorModel,
   MainTransformerModel,
   PoleTransformerModel,
+  SensorNodeModel,
   SolarPvParkModel,
   SubstationModel,
+  WindTurbineModel,
 } from './ElectricalEquipment';
 
 export const LAYER_CLASS_COLORS: Record<SpatialLayerClass, string> = {
@@ -38,37 +42,50 @@ const LabelSprite: React.FC<{
   subtitle: string;
   accentColor: string;
   selected: boolean;
+  compact: boolean;
   positionY: number;
-}> = ({ title, subtitle, accentColor, selected, positionY }) => {
+}> = ({ title, subtitle, accentColor, selected, compact, positionY }) => {
   const texture = useMemo(() => {
     const canvas = document.createElement('canvas');
-    canvas.width = 420;
-    canvas.height = 92;
+    canvas.width = compact ? 300 : 420;
+    canvas.height = compact ? 54 : 88;
     const ctx = canvas.getContext('2d');
     if (ctx) {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.fillStyle = selected ? 'rgba(9, 24, 42, 0.94)' : 'rgba(11, 15, 23, 0.88)';
+      ctx.fillStyle = selected ? 'rgba(9, 24, 42, 0.94)' : 'rgba(11, 15, 23, 0.86)';
       ctx.strokeStyle = selected ? '#22D3EE' : '#334155';
       ctx.lineWidth = selected ? 3 : 2;
       ctx.beginPath();
-      ctx.roundRect(4, 4, canvas.width - 8, canvas.height - 8, 10);
+      ctx.roundRect(4, 4, canvas.width - 8, canvas.height - 8, 8);
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = '#F1F5F9';
-      ctx.font = '600 22px system-ui, -apple-system, sans-serif';
-      ctx.fillText(title.slice(0, 30), 18, 38);
+      if (compact) {
+        ctx.fillStyle = '#F1F5F9';
+        ctx.font = '600 18px system-ui, -apple-system, sans-serif';
+        ctx.fillText(title.slice(0, 22), 14, 34);
+        if (subtitle) {
+          ctx.fillStyle = accentColor;
+          ctx.font = '600 14px ui-monospace, monospace';
+          ctx.textAlign = 'right';
+          ctx.fillText(subtitle.split('·')[0].trim().slice(0, 12), canvas.width - 14, 33);
+        }
+      } else {
+        ctx.fillStyle = '#F1F5F9';
+        ctx.font = '600 22px system-ui, -apple-system, sans-serif';
+        ctx.fillText(title.slice(0, 30), 18, 36);
 
-      if (subtitle) {
-        ctx.fillStyle = accentColor;
-        ctx.font = '500 18px ui-monospace, monospace';
-        ctx.fillText(subtitle, 18, 68);
+        if (subtitle) {
+          ctx.fillStyle = accentColor;
+          ctx.font = '500 17px ui-monospace, monospace';
+          ctx.fillText(subtitle.slice(0, 36), 18, 66);
+        }
       }
     }
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
     return tex;
-  }, [title, subtitle, accentColor, selected]);
+  }, [title, subtitle, accentColor, selected, compact]);
 
   useEffect(() => {
     return () => {
@@ -76,8 +93,10 @@ const LabelSprite: React.FC<{
     };
   }, [texture]);
 
+  const scale: [number, number, number] = compact ? [4.9, 0.88, 1] : [7.2, 1.52, 1];
+
   return (
-    <sprite position={[0, positionY, 0]} scale={[8.6, 1.9, 1]} renderOrder={10}>
+    <sprite position={[0, positionY, 0]} scale={scale} renderOrder={10}>
       <spriteMaterial map={texture} transparent depthTest={false} />
     </sprite>
   );
@@ -85,6 +104,8 @@ const LabelSprite: React.FC<{
 
 interface Asset3DModelProps {
   asset: MicrogridAsset;
+  allAssets: MicrogridAsset[];
+  allSteps: HourlySimulationStep[];
   allocation?: AssetHourAllocation;
   step: HourlySimulationStep;
   params: SimulationParams;
@@ -93,15 +114,20 @@ interface Asset3DModelProps {
   isUpstream: boolean;
   isDownstream: boolean;
   showLabels: boolean;
+  suppressLabels?: boolean;
   showProvenanceRings: boolean;
   showBuildings: boolean;
   isNight: boolean;
+  isPlaying: boolean;
+  speedMult: number;
   onSelect: (id: string) => void;
   onHover: (id: string | null) => void;
 }
 
 export const Asset3DModel: React.FC<Asset3DModelProps> = ({
   asset,
+  allAssets,
+  allSteps,
   allocation,
   step,
   params,
@@ -110,16 +136,19 @@ export const Asset3DModel: React.FC<Asset3DModelProps> = ({
   isUpstream,
   isDownstream,
   showLabels,
+  suppressLabels = false,
   showProvenanceRings,
   showBuildings,
   isNight,
+  isPlaying,
+  speedMult,
   onSelect,
   onHover,
 }) => {
   const [x, y, z] = asset.position;
   const [w, h, d] = asset.footprint;
 
-  // Hide non-electrical buildings when Infrastructure View isolates the electrical network
+  // Hide non-electrical buildings when Electrical View hides Buildings
   if (asset.type === 'building' && !showBuildings) {
     return null;
   }
@@ -164,12 +193,20 @@ export const Asset3DModel: React.FC<Asset3DModelProps> = ({
       ? computeTransformerTelemetry(asset, step, params)
       : null;
 
+  const sensorTelemetry =
+    asset.type === 'sensor'
+      ? computeSensorTelemetry(asset, step, allSteps, params, allAssets)
+      : null;
+
   if (allocation) {
     labelSub = `${allocation.allocatedKw.toFixed(0)}/${allocation.demandKw.toFixed(0)} kW · P${allocation.priority}`;
     labelColor = statusColor;
   } else if (asset.type === 'solar_pv') {
     labelSub = `PV ${step.pvGenerationKw.toFixed(0)} kW`;
     labelColor = '#FBBF24';
+  } else if (asset.type === 'wind_turbine') {
+    labelSub = `${step.windGenerationKw.toFixed(0)} kW · ${step.windSpeedMs.toFixed(1)} m/s`;
+    labelColor = '#34D399';
   } else if (asset.type === 'bess') {
     labelSub = `SoC ${step.batterySocPct.toFixed(0)}%`;
     labelColor = '#22D3EE';
@@ -181,12 +218,23 @@ export const Asset3DModel: React.FC<Asset3DModelProps> = ({
         : txTelemetry.loadingPct > 80
         ? '#F59E0B'
         : '#60A5FA';
+  } else if (asset.type === 'hv_transmission') {
+    labelSub = step.gridConnected ? '132/66 kV Energized' : 'HV FEED OFFLINE';
+    labelColor = step.gridConnected ? '#60A5FA' : '#EF4444';
   } else if (asset.type === 'substation') {
     labelSub = step.gridConnected ? `Grid ${step.gridImportKw.toFixed(0)} kW` : 'GRID OUTAGE';
     labelColor = step.gridConnected ? '#60A5FA' : '#EF4444';
   } else if (asset.type === 'control_centre') {
-    labelSub = step.gridConnected ? 'Sync · Grid-Tied' : 'Islanded Mode';
+    labelSub = step.gridConnected ? 'AI-EMS · Grid-Tied' : 'AI-EMS · Islanded';
     labelColor = step.gridConnected ? '#10B981' : '#F59E0B';
+  } else if (sensorTelemetry) {
+    labelSub = `${sensorTelemetry.currentReading} ${sensorTelemetry.unit} · ${sensorTelemetry.commStatus}`;
+    labelColor =
+      sensorTelemetry.commStatus === 'Online'
+        ? '#10B981'
+        : sensorTelemetry.commStatus === 'Alert'
+        ? '#F59E0B'
+        : '#EF4444';
   }
 
   const ringColor = selected
@@ -199,7 +247,28 @@ export const Asset3DModel: React.FC<Asset3DModelProps> = ({
     ? '#F8FAFC'
     : layerColor;
 
-  const showRing = selected || hovered || isUpstream || isDownstream || showProvenanceRings;
+  const showRing = selected || hovered || isUpstream || isDownstream || (showProvenanceRings && asset.type !== 'sensor');
+
+  const sensorLedColor = sensorTelemetry
+    ? sensorTelemetry.commStatus === 'Online'
+      ? '#10B981'
+      : sensorTelemetry.commStatus === 'Alert'
+      ? '#F59E0B'
+      : '#EF4444'
+    : '#22D3EE';
+
+  // Full callout on focus/trace/hover; compact clean tags for primary nodes when showLabels is on
+  const isFocused = selected || hovered || isUpstream || isDownstream;
+  const shouldRenderLabel = suppressLabels
+    ? hovered
+    : isFocused || (showLabels && asset.type !== 'sensor' && asset.type !== 'hv_transmission');
+
+  const labelHeight =
+    asset.type === 'wind_turbine'
+      ? 26.8
+      : asset.type === 'hv_transmission'
+      ? 17.8
+      : h + 1.9;
 
   return (
     <group
@@ -213,15 +282,15 @@ export const Asset3DModel: React.FC<Asset3DModelProps> = ({
         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.04, 0]}>
           <ringGeometry
             args={[
-              Math.max(w, d) * 0.56,
-              Math.max(w, d) * 0.56 + (selected || isUpstream || isDownstream ? 0.62 : 0.3),
+              Math.max(w, d) * 0.54,
+              Math.max(w, d) * 0.54 + (selected || isUpstream || isDownstream ? 0.58 : 0.26),
               36,
             ]}
           />
           <meshBasicMaterial
             color={ringColor}
             transparent
-            opacity={selected ? 0.95 : isUpstream || isDownstream ? 0.85 : hovered ? 0.72 : 0.36}
+            opacity={selected ? 0.95 : isUpstream || isDownstream ? 0.85 : hovered ? 0.72 : 0.34}
             side={THREE.DoubleSide}
           />
         </mesh>
@@ -230,14 +299,13 @@ export const Asset3DModel: React.FC<Asset3DModelProps> = ({
       {/* Hazard / Curtailed Ring */}
       {(isFloodIsolated || isDisconnected || isCurtailed) && (
         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.06, 0]}>
-          <ringGeometry args={[Math.max(w, d) * 0.48, Math.max(w, d) * 0.53, 32]} />
+          <ringGeometry args={[Math.max(w, d) * 0.46, Math.max(w, d) * 0.51, 32]} />
           <meshBasicMaterial color={statusColor} transparent opacity={0.85} side={THREE.DoubleSide} />
         </mesh>
       )}
 
       {/* Composite Procedural Model per Asset Type */}
-      {asset.type === 'solar_pv' && <SolarPvParkModel step={step} />}
-      {asset.type === 'bess' && <BessFacilityModel step={step} />}
+      {asset.type === 'hv_transmission' && <HvTransmissionCorridorModel gridOnline={step.gridConnected} />}
       {asset.type === 'substation' && <SubstationModel gridOnline={step.gridConnected} />}
       {asset.type === 'transformer' && (
         <MainTransformerModel
@@ -252,8 +320,20 @@ export const Asset3DModel: React.FC<Asset3DModelProps> = ({
           isFloodIsolated={isFloodIsolated}
         />
       )}
+      {asset.type === 'wind_turbine' && (
+        <WindTurbineModel step={step} isPlaying={isPlaying} speedMult={speedMult} />
+      )}
+      {asset.type === 'solar_pv' && <SolarPvParkModel step={step} />}
+      {asset.type === 'bess' && <BessFacilityModel step={step} />}
       {asset.type === 'control_centre' && (
-        <ControlCentreModel isPowered={true} gridOnline={step.gridConnected} />
+        <ControlCentreModel step={step} isPowered={true} gridOnline={step.gridConnected} />
+      )}
+      {asset.type === 'sensor' && asset.sensorKind && (
+        <SensorNodeModel
+          sensorKind={asset.sensorKind}
+          statusColor={sensorLedColor}
+          windSpeedMs={step.windSpeedMs}
+        />
       )}
       {asset.type === 'building' && asset.sector === 'health' && (
         <HealthCentreModel windowEmissive={windowEmissive} windowIntensity={windowEmissiveIntensity} />
@@ -281,14 +361,15 @@ export const Asset3DModel: React.FC<Asset3DModelProps> = ({
         />
       )}
 
-      {/* Crisp 3D Sprite Label */}
-      {(showLabels || selected || isUpstream || isDownstream) && (
+      {/* Clean CAD Sprite Label (Full callout on focus/hover, compact non-cluttered pin otherwise) */}
+      {shouldRenderLabel && (
         <LabelSprite
           title={asset.name.split('(')[0].trim()}
           subtitle={labelSub}
           accentColor={labelColor}
           selected={selected}
-          positionY={h + 2.3}
+          compact={!isFocused}
+          positionY={labelHeight}
         />
       )}
     </group>

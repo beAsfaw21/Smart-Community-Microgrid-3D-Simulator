@@ -139,9 +139,10 @@ export const BottomSimulationDock: React.FC<BottomSimulationDockProps> = ({
       </div>
 
       {/* Row 2: Live System Telemetry Strip */}
-      <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 pt-1 border-t border-slate-800/80 text-xs">
+      <div className="grid grid-cols-3 sm:grid-cols-7 gap-2 pt-1 border-t border-slate-800/80 text-xs">
         <LiveMetric label="Demand" value={`${currentStep.totalDemandKw.toFixed(1)} kW`} color="text-slate-100" />
         <LiveMetric label="Solar PV" value={`${currentStep.pvGenerationKw.toFixed(1)} kW`} color="text-amber-300" />
+        <LiveMetric label="Wind Gen" value={`${currentStep.windGenerationKw.toFixed(1)} kW`} color="text-emerald-300" />
         <LiveMetric
           label="BESS SoC"
           value={`${currentStep.batterySocPct.toFixed(1)} %`}

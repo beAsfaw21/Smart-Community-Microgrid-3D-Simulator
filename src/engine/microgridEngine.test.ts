@@ -6,9 +6,12 @@ import {
   computeIrradianceForHour,
   computeJainsFairnessIndex,
   computePvOutputKw,
+  computeWindOutputKw,
+  computeWindSpeedForHour,
   runMicrogridSimulation,
 } from './microgridEngine';
 import { computeTransformerTelemetry, getConnectedAssetIds } from './networkTopology';
+import { computeSensorTelemetry } from './sensorTelemetry';
 
 test('solar irradiance is zero at night and peaks near midday in Adama', () => {
   const midnight = computeIrradianceForHour(0, 'clear_dry', 1.0, 10);
@@ -22,6 +25,28 @@ test('PV output responds to irradiance and temperature derating', () => {
   const lowIrr = computePvOutputKw(300, DEFAULT_SIMULATION_PARAMS);
   assert.ok(highIrr.pvKw > lowIrr.pvKw * 2.5);
   assert.ok(highIrr.cellTempC > DEFAULT_SIMULATION_PARAMS.ambientTempC);
+});
+
+test('wind turbine physics obeys cut-in, cubic power curve, rated cap, and cut-out braking', () => {
+  const below = computeWindOutputKw(2.2, DEFAULT_SIMULATION_PARAMS);
+  assert.equal(below.windKw, 0);
+  assert.equal(below.windStatus, 'Below Cut-In');
+
+  const mid = computeWindOutputKw(7.5, DEFAULT_SIMULATION_PARAMS);
+  const high = computeWindOutputKw(11.8, DEFAULT_SIMULATION_PARAMS);
+  assert.ok(mid.windKw > 5 && mid.windKw < DEFAULT_SIMULATION_PARAMS.windCapacityKw);
+  assert.equal(mid.windStatus, 'Generating');
+  assert.ok(high.windKw > mid.windKw);
+  assert.ok(high.rotorRpm > mid.rotorRpm);
+
+  const storm = computeWindOutputKw(25.0, DEFAULT_SIMULATION_PARAMS);
+  assert.equal(storm.windKw, 0);
+  assert.equal(storm.rotorRpm, 0);
+  assert.equal(storm.windStatus, 'Cut-Out Brake');
+
+  const afternoonWind = computeWindSpeedForHour(16, 'clear_dry', 1.0);
+  const dawnWind = computeWindSpeedForHour(4, 'clear_dry', 1.0);
+  assert.ok(afternoonWind > dawnWind);
 });
 
 test('battery SoC remains within configured min and max bounds across 72h outage', () => {
@@ -128,11 +153,37 @@ test('computeTransformerTelemetry calculates loading, kVAR, losses, oil temp, an
   assert.equal(floodTel.activePowerKw, 0);
 });
 
-test('getConnectedAssetIds traverses upstream and downstream topology paths accurately', () => {
+test('computeSensorTelemetry derives live readings and 24h histories from simulation state', () => {
+  const baseline = runMicrogridSimulation(DEFAULT_SIMULATION_PARAMS, 'A');
+  const noon = baseline.steps[12];
+
+  const weatherSensor = ADAMA_ASSETS.find((a) => a.id === 'sensor_weather_station')!;
+  const weatherSnap = computeSensorTelemetry(weatherSensor, noon, baseline.steps, DEFAULT_SIMULATION_PARAMS, ADAMA_ASSETS);
+  assert.equal(weatherSnap.unit, 'W/m²');
+  assert.equal(weatherSnap.history24h.length, 24);
+  assert.ok(Number(weatherSnap.currentReading) > 600);
+
+  const anemometer = ADAMA_ASSETS.find((a) => a.id === 'sensor_wind_anemometer')!;
+  const windSnap = computeSensorTelemetry(anemometer, baseline.steps[16], baseline.steps, DEFAULT_SIMULATION_PARAMS, ADAMA_ASSETS);
+  assert.equal(windSnap.unit, 'm/s');
+  assert.ok(Number(windSnap.currentReading) > 3);
+
+  const scG = SCENARIOS.find((s) => s.id === 'G')!;
+  const floodParams = { ...DEFAULT_SIMULATION_PARAMS, ...scG.patchParams };
+  const floodSim = runMicrogridSimulation(floodParams, 'G');
+  const feederSensor = ADAMA_ASSETS.find((a) => a.id === 'sensor_feeder_pq')!;
+  const feederSnap = computeSensorTelemetry(feederSensor, floodSim.steps[12], floodSim.steps, floodParams, ADAMA_ASSETS);
+  assert.equal(feederSnap.commStatus, 'Fault / Isolated');
+  assert.equal(feederSnap.currentReading, '0.0');
+});
+
+test('getConnectedAssetIds traverses HV -> Substation -> Transformer -> Building topology paths accurately', () => {
   const t2Links = getConnectedAssetIds('tx_pole_b2_community', ADAMA_ASSETS);
+  assert.ok(t2Links.upstream.has('hv_corridor_132'));
   assert.ok(t2Links.upstream.has('substation_eeu'));
   assert.ok(t2Links.upstream.has('control_centre'));
   assert.ok(t2Links.upstream.has('solar_pv_park'));
+  assert.ok(t2Links.upstream.has('wind_turbine_north'));
   assert.ok(t2Links.downstream.has('bldg_school'));
   assert.ok(t2Links.downstream.has('bldg_community_centre'));
   assert.ok(t2Links.downstream.has('bldg_marketplace'));
@@ -141,6 +192,6 @@ test('getConnectedAssetIds traverses upstream and downstream topology paths accu
   assert.ok(healthLinks.upstream.has('control_centre'));
   assert.ok(healthLinks.upstream.has('tx_main_11_04'));
   assert.ok(healthLinks.upstream.has('substation_eeu'));
+  assert.ok(healthLinks.upstream.has('hv_corridor_132'));
   assert.equal(healthLinks.downstream.size, 0);
 });
-

@@ -12,6 +12,13 @@ export type SpatialLayerClass =
   | 'Assumed buildings and loads'
   | 'Proposed future infrastructure';
 
+export type ScientificClassificationLabel =
+  | 'Existing infrastructure — verified data'
+  | 'Proposed infrastructure — research design'
+  | 'Assumed infrastructure — illustrative model'
+  | 'Simulated values — model output'
+  | 'Measured values — actual measurements';
+
 export type LoadPriority = 1 | 2 | 3;
 
 export type BuildingSector =
@@ -30,13 +37,24 @@ export type EngineeringClassification =
   | 'Synthetic or illustrative buildings';
 
 export type InfrastructureType =
-  | 'solar_pv'
-  | 'bess'
+  | 'hv_transmission'
+  | 'substation'
   | 'transformer'
   | 'pole_transformer'
-  | 'substation'
+  | 'solar_pv'
+  | 'wind_turbine'
+  | 'bess'
   | 'control_centre'
+  | 'sensor'
   | 'building';
+
+export type SensorKind =
+  | 'weather_station'
+  | 'transformer_monitor'
+  | 'feeder_pq_monitor'
+  | 'bess_bms_monitor'
+  | 'smart_meter'
+  | 'wind_anemometer';
 
 export type DispatchStrategy = 'rule_based' | 'optimization' | 'ai_optimization';
 
@@ -51,6 +69,7 @@ export interface MicrogridAsset {
   sector?: BuildingSector;
   priority?: LoadPriority;
   layerClass: SpatialLayerClass;
+  scientificLabel: ScientificClassificationLabel;
   provenance: DataProvenance;
   busId: 'B1_CRITICAL' | 'B2_COMMUNITY' | 'B3_RESIDENTIAL' | 'B0_GRID';
   position: [number, number, number];
@@ -67,15 +86,32 @@ export interface MicrogridAsset {
   isRepresentativeRating?: boolean;
   upstreamIds?: string[];
   downstreamIds?: string[];
+  commsConnected?: boolean;
+  // Wind turbine spec
+  windRatedKw?: number;
+  hubHeightM?: number;
+  rotorDiameterM?: number;
+  // Sensor spec
+  sensorKind?: SensorKind;
+  measuredVariable?: string;
+  sensorUnit?: string;
+  connectedAssetId?: string;
 }
 
 export interface SimulationParams {
   // Solar parameters
   pvCapacityKwp: number;
-  irradianceScale: number; // multiplier 0.2 - 1.3 (1.0 = Adama clear sky ~950 W/m2 peak)
+  irradianceScale: number; // multiplier 0.2 - 1.3 (1.0 = Adama clear sky ~960 W/m2 peak)
   panelEfficiencyPct: number; // e.g. 20.5%
   cloudCoverPct: number; // 0 - 100%
-  ambientTempC: number; // e.g. 24°C daytime baseline
+  ambientTempC: number; // e.g. 25°C daytime baseline
+
+  // Wind turbine parameters (Proposed research design)
+  windCapacityKw: number; // e.g. 60 kW community-scale wind turbine
+  windSpeedScale: number; // multiplier 0.3 - 1.6 (1.0 = Adama Rift Valley diurnal breeze)
+  windCutInMs: number; // 3.0 m/s
+  windRatedMs: number; // 11.5 m/s
+  windCutOutMs: number; // 22.0 m/s
 
   // Battery parameters
   batteryCapacityKwh: number;
@@ -143,6 +179,14 @@ export interface HourlySimulationStep {
   pvForecastKw: number;
   pvCurtailmentKw: number;
 
+  // Wind (Proposed infrastructure — simulated model output)
+  windSpeedMs: number;
+  windRotorRpm: number;
+  windPotentialKw: number;
+  windGenerationKw: number;
+  windForecastKw: number;
+  windStatus: 'Generating' | 'Below Cut-In' | 'Cut-Out Brake' | 'Offline';
+
   // Battery
   batteryPowerKw: number; // + charging, - discharging
   batterySocPct: number;
@@ -156,6 +200,8 @@ export interface HourlySimulationStep {
   // Flows (kW) for 3D particle visualization
   flowPvToLoadsKw: number;
   flowPvToBatteryKw: number;
+  flowWindToLoadsKw: number;
+  flowWindToBatteryKw: number;
   flowBatteryToLoadsKw: number;
   flowGridToLoadsKw: number;
   flowGridExportKw: number;
@@ -191,6 +237,7 @@ export interface SimulationSummaryMetrics {
   // Technical
   totalDemandKwh: number;
   solarGenerationKwh: number;
+  windGenerationKwh: number;
   gridImportKwh: number;
   gridExportKwh: number;
   batteryThroughputKwh: number;

@@ -12,7 +12,7 @@ interface BuildingRenderProps {
   windowIntensity: number;
 }
 
-// Shared wall-mounted smart meter & service drop weatherhead box
+// Shared wall-mounted smart meter & weatherhead service conduit
 const ServiceMeterBox: React.FC<{ position: [number, number, number]; isPowered?: boolean }> = ({
   position,
   isPowered = true,
@@ -21,6 +21,10 @@ const ServiceMeterBox: React.FC<{ position: [number, number, number]; isPowered?
     <mesh castShadow>
       <boxGeometry args={[0.38, 0.52, 0.16]} />
       <meshStandardMaterial color="#CBD5E1" roughness={0.45} metalness={0.35} />
+    </mesh>
+    <mesh position={[0, 0.8, -0.02]}>
+      <cylinderGeometry args={[0.025, 0.025, 1.4, 6]} />
+      <meshStandardMaterial color="#64748B" metalness={0.7} roughness={0.35} />
     </mesh>
     <mesh position={[0, 0.06, 0.085]}>
       <boxGeometry args={[0.2, 0.14, 0.02]} />
@@ -33,7 +37,7 @@ const ServiceMeterBox: React.FC<{ position: [number, number, number]; isPowered?
   </group>
 );
 
-// Shared Ethiopian compound perimeter masonry wall with steel entry gate
+// Shared Ethiopian compound perimeter masonry wall with stone coping, pillar caps & steel sliding gate
 const CompoundWallWithGate: React.FC<{
   width: number;
   depth: number;
@@ -48,45 +52,55 @@ const CompoundWallWithGate: React.FC<{
 
   return (
     <group>
-      {/* Back wall */}
-      <mesh position={[0, 0.85, -hd]} castShadow receiveShadow>
-        <boxGeometry args={[width, 1.7, 0.24]} />
+      {/* Back wall + coping */}
+      <mesh position={[0, 0.88, -hd]} castShadow receiveShadow>
+        <boxGeometry args={[width, 1.76, 0.24]} />
         <primitive object={stuccoMat} attach="material" />
+      </mesh>
+      <mesh position={[0, 1.8, -hd]}>
+        <boxGeometry args={[width + 0.1, 0.1, 0.32]} />
+        <meshStandardMaterial color="#78716C" roughness={0.88} />
       </mesh>
       {/* Left & Right walls */}
-      <mesh position={[-hw, 0.85, 0]} castShadow receiveShadow>
-        <boxGeometry args={[0.24, 1.7, depth]} />
+      <mesh position={[-hw, 0.88, 0]} castShadow receiveShadow>
+        <boxGeometry args={[0.24, 1.76, depth]} />
         <primitive object={stuccoMat} attach="material" />
       </mesh>
-      <mesh position={[hw, 0.85, 0]} castShadow receiveShadow>
-        <boxGeometry args={[0.24, 1.7, depth]} />
+      <mesh position={[hw, 0.88, 0]} castShadow receiveShadow>
+        <boxGeometry args={[0.24, 1.76, depth]} />
         <primitive object={stuccoMat} attach="material" />
       </mesh>
       {/* Front walls flanking gate */}
-      <mesh position={[-(gateWidth / 2 + frontSegW / 2), 0.85, hd]} castShadow receiveShadow>
-        <boxGeometry args={[frontSegW, 1.7, 0.24]} />
+      <mesh position={[-(gateWidth / 2 + frontSegW / 2), 0.88, hd]} castShadow receiveShadow>
+        <boxGeometry args={[frontSegW, 1.76, 0.24]} />
         <primitive object={stuccoMat} attach="material" />
       </mesh>
-      <mesh position={[gateWidth / 2 + frontSegW / 2, 0.85, hd]} castShadow receiveShadow>
-        <boxGeometry args={[frontSegW, 1.7, 0.24]} />
+      <mesh position={[gateWidth / 2 + frontSegW / 2, 0.88, hd]} castShadow receiveShadow>
+        <boxGeometry args={[frontSegW, 1.76, 0.24]} />
         <primitive object={stuccoMat} attach="material" />
       </mesh>
-      {/* Gate pillars & corrugated steel gate leaves */}
+      {/* Gate pillars + caps + corrugated steel gate leaves */}
       {[-gateWidth / 2, gateWidth / 2].map((gx, i) => (
-        <mesh key={i} position={[gx, 1.0, hd]} castShadow>
-          <boxGeometry args={[0.42, 2.0, 0.42]} />
-          <primitive object={stuccoMat} attach="material" />
-        </mesh>
+        <group key={i} position={[gx, 0, hd]}>
+          <mesh position={[0, 1.05, 0]} castShadow>
+            <boxGeometry args={[0.44, 2.1, 0.44]} />
+            <primitive object={stuccoMat} attach="material" />
+          </mesh>
+          <mesh position={[0, 2.15, 0]}>
+            <boxGeometry args={[0.52, 0.12, 0.52]} />
+            <meshStandardMaterial color="#64748B" roughness={0.8} />
+          </mesh>
+        </group>
       ))}
-      <mesh position={[0, 0.88, hd]} castShadow>
-        <boxGeometry args={[gateWidth - 0.35, 1.55, 0.08]} />
+      <mesh position={[0, 0.92, hd]} castShadow>
+        <boxGeometry args={[gateWidth - 0.35, 1.62, 0.08]} />
         <primitive object={steelMat} attach="material" />
       </mesh>
     </group>
   );
 };
 
-// Framed window with mullions & night/day interior glow
+// Framed window with mullions, sill & night/day interior glow
 const FramedWindow: React.FC<{
   position: [number, number, number];
   width?: number;
@@ -96,8 +110,13 @@ const FramedWindow: React.FC<{
 }> = ({ position, width = 1.6, height = 1.0, windowEmissive, windowIntensity }) => (
   <group position={position}>
     <mesh>
-      <boxGeometry args={[width + 0.14, height + 0.14, 0.08]} />
+      <boxGeometry args={[width + 0.16, height + 0.16, 0.08]} />
       <meshStandardMaterial color="#475569" roughness={0.5} metalness={0.35} />
+    </mesh>
+    {/* Concrete Sill */}
+    <mesh position={[0, -(height / 2 + 0.09), 0.06]}>
+      <boxGeometry args={[width + 0.24, 0.08, 0.14]} />
+      <meshStandardMaterial color="#94A3B8" roughness={0.85} />
     </mesh>
     <mesh position={[0, 0, 0.03]}>
       <boxGeometry args={[width, height, 0.04]} />
@@ -116,7 +135,7 @@ const FramedWindow: React.FC<{
   </group>
 );
 
-// 1. Adama District Health Centre (G+1 clinical block + ambulance canopy + rooftop PV + water tank + compound wall)
+// 1. Adama District Health Centre
 export const HealthCentreModel: React.FC<BuildingRenderProps> = ({
   windowEmissive,
   windowIntensity,
@@ -138,6 +157,17 @@ export const HealthCentreModel: React.FC<BuildingRenderProps> = ({
       <mesh position={[0, 2.2, -1.4]} castShadow receiveShadow>
         <boxGeometry args={[12.8, 4.0, 6.8]} />
         <primitive object={stuccoMat} attach="material" />
+      </mesh>
+      {/* Concrete structural columns & slab band */}
+      {[-6.35, -2.1, 2.1, 6.35].map((cx, i) => (
+        <mesh key={i} position={[cx, 2.2, 2.02]} castShadow>
+          <boxGeometry args={[0.32, 4.02, 0.12]} />
+          <meshStandardMaterial color="#CBD5E1" roughness={0.82} />
+        </mesh>
+      ))}
+      <mesh position={[0, 2.2, -1.4]}>
+        <boxGeometry args={[12.92, 0.22, 6.92]} />
+        <meshStandardMaterial color="#94A3B8" roughness={0.82} />
       </mesh>
       {/* Painted lower plaster wainscot */}
       <mesh position={[0, 0.65, -1.4]} receiveShadow>
@@ -182,10 +212,9 @@ export const HealthCentreModel: React.FC<BuildingRenderProps> = ({
         <boxGeometry args={[0.36, 1.3, 0.08]} />
         <meshStandardMaterial color="#DC2626" roughness={0.4} />
       </mesh>
-      {/* Windows & Entrance Door */}
       {[-4.2, 4.2].map((wx, i) => (
         <React.Fragment key={i}>
-          <FramedWindow position={[wx, 1.5, 2.02]} width={2.3} height={0.95} windowEmissive={windowEmissive} windowIntensity={windowIntensity} />
+          <FramedWindow position={[wx, 1.45, 2.02]} width={2.3} height={0.95} windowEmissive={windowEmissive} windowIntensity={windowIntensity} />
           <FramedWindow position={[wx, 3.1, 2.02]} width={2.3} height={0.95} windowEmissive={windowEmissive} windowIntensity={windowIntensity} />
         </React.Fragment>
       ))}
@@ -198,7 +227,7 @@ export const HealthCentreModel: React.FC<BuildingRenderProps> = ({
   );
 };
 
-// 2. Municipal Water Pumping Station (Pump House + Manifold Pipes + Steel Lattice Water Tower)
+// 2. Municipal Water Pumping Station
 export const WaterStationModel: React.FC<{ isPowered: boolean; isFloodIsolated: boolean }> = ({
   isPowered,
   isFloodIsolated,
@@ -215,7 +244,6 @@ export const WaterStationModel: React.FC<{ isPowered: boolean; isFloodIsolated: 
       </mesh>
       <CompoundWallWithGate width={10.0} depth={9.0} wallColor="#B8BEC6" gateWidth={2.8} />
 
-      {/* Borehole Pump House */}
       <mesh position={[-2.0, 1.5, 1.1]} castShadow receiveShadow>
         <boxGeometry args={[4.4, 2.5, 4.0]} />
         <primitive object={stuccoMat} attach="material" />
@@ -224,13 +252,11 @@ export const WaterStationModel: React.FC<{ isPowered: boolean; isFloodIsolated: 
         <boxGeometry args={[4.8, 0.24, 4.4]} />
         <primitive object={roofMat} attach="material" />
       </mesh>
-      {/* Pump house steel door & louver vents */}
       <mesh position={[-2.0, 1.2, 3.12]}>
         <boxGeometry args={[1.2, 1.9, 0.06]} />
         <meshStandardMaterial color="#334155" metalness={0.5} roughness={0.4} />
       </mesh>
 
-      {/* Exterior Manifold Pipes & Valves connecting Pump House to Elevated Tank */}
       <mesh position={[0.7, 0.9, -0.4]} rotation={[0, 0, Math.PI / 2]} castShadow>
         <cylinderGeometry args={[0.12, 0.12, 2.2, 10]} />
         <meshStandardMaterial color="#0284C7" metalness={0.55} roughness={0.35} />
@@ -240,7 +266,6 @@ export const WaterStationModel: React.FC<{ isPowered: boolean; isFloodIsolated: 
         <meshStandardMaterial color="#0284C7" metalness={0.55} roughness={0.35} />
       </mesh>
 
-      {/* Elevated Water Tower Steel Lattice */}
       {[
         [1.1, -2.6],
         [3.3, -2.6],
@@ -252,14 +277,12 @@ export const WaterStationModel: React.FC<{ isPowered: boolean; isFloodIsolated: 
           <primitive object={steelMat} attach="material" />
         </mesh>
       ))}
-      {/* Horizontal steel tower bracing */}
       {[2.0, 3.8].map((by, i) => (
         <mesh key={i} position={[2.2, by, -1.5]}>
           <boxGeometry args={[2.3, 0.12, 2.3]} />
           <primitive object={steelMat} attach="material" />
         </mesh>
       ))}
-      {/* Riveted Cylindrical Water Tank */}
       <mesh position={[2.2, 6.5, -1.5]} castShadow>
         <cylinderGeometry args={[2.0, 2.0, 2.5, 20]} />
         <meshStandardMaterial color="#E2E8F0" roughness={0.42} metalness={0.35} />
@@ -268,7 +291,6 @@ export const WaterStationModel: React.FC<{ isPowered: boolean; isFloodIsolated: 
         <coneGeometry args={[2.1, 0.85, 20]} />
         <primitive object={roofMat} attach="material" />
       </mesh>
-      {/* Pump operating status ring */}
       <mesh position={[2.2, 6.5, -1.5]}>
         <cylinderGeometry args={[2.03, 2.03, 0.24, 20]} />
         <meshStandardMaterial
@@ -282,7 +304,7 @@ export const WaterStationModel: React.FC<{ isPowered: boolean; isFloodIsolated: 
   );
 };
 
-// 3. Emergency Resilience Shelter (Clerestory Roof Monitor + Accessibility Ramp)
+// 3. Emergency Resilience Shelter
 export const ShelterModel: React.FC<BuildingRenderProps> = ({
   windowEmissive,
   windowIntensity,
@@ -301,7 +323,6 @@ export const ShelterModel: React.FC<BuildingRenderProps> = ({
         <boxGeometry args={[10.8, 3.1, 7.2]} />
         <primitive object={stuccoMat} attach="material" />
       </mesh>
-      {/* Main corrugated gable-style roof + clerestory monitor */}
       <mesh position={[0, 3.55, -0.3]} castShadow>
         <boxGeometry args={[11.6, 0.28, 8.0]} />
         <primitive object={roofMat} attach="material" />
@@ -314,7 +335,6 @@ export const ShelterModel: React.FC<BuildingRenderProps> = ({
         <boxGeometry args={[7.0, 0.22, 3.8]} />
         <primitive object={roofMat} attach="material" />
       </mesh>
-      {/* Accessibility concrete ramp */}
       <mesh position={[0, 0.22, 3.85]} rotation={[-0.14, 0, 0]} receiveShadow>
         <boxGeometry args={[2.8, 0.24, 1.6]} />
         <meshStandardMaterial color="#9CA3AF" roughness={0.88} />
@@ -354,6 +374,11 @@ export const CommunityCentreModel: React.FC<BuildingRenderProps> = ({
         <boxGeometry args={[11.0, 0.28, 7.6]} />
         <primitive object={roofMat} attach="material" />
       </mesh>
+      {/* Front Entrance Veranda */}
+      <mesh position={[0, 2.6, 3.6]} castShadow>
+        <boxGeometry args={[3.8, 0.16, 1.5]} />
+        <meshStandardMaterial color="#64748B" roughness={0.7} />
+      </mesh>
       {[-2.8, 2.8].map((wx, i) => (
         <FramedWindow key={i} position={[wx, 1.9, 3.13]} width={2.1} height={1.05} windowEmissive={windowEmissive} windowIntensity={windowIntensity} />
       ))}
@@ -366,7 +391,7 @@ export const CommunityCentreModel: React.FC<BuildingRenderProps> = ({
   );
 };
 
-// 5. Neighborhood Primary School (Two Classroom Wings + Covered Veranda + Rooftop PV + Flagpole)
+// 5. Neighborhood Primary School
 export const PrimarySchoolModel: React.FC<BuildingRenderProps> = ({
   windowEmissive,
   windowIntensity,
@@ -383,7 +408,6 @@ export const PrimarySchoolModel: React.FC<BuildingRenderProps> = ({
       </mesh>
       <CompoundWallWithGate width={18.0} depth={12.0} wallColor="#CFC5B4" gateWidth={3.6} />
 
-      {/* Main Classroom Wing */}
       <mesh position={[0.4, 1.75, -2.6]} castShadow receiveShadow>
         <boxGeometry args={[15.4, 3.0, 4.8]} />
         <primitive object={stuccoMat} attach="material" />
@@ -392,7 +416,6 @@ export const PrimarySchoolModel: React.FC<BuildingRenderProps> = ({
         <boxGeometry args={[16.2, 0.26, 5.6]} />
         <primitive object={roofMat} attach="material" />
       </mesh>
-      {/* Rooftop PV Array */}
       {[-3.2, 0.6, 4.4].map((px, i) => (
         <mesh key={i} position={[px, 3.68, -2.2]} rotation={[0.18, 0, 0]} castShadow>
           <boxGeometry args={[2.8, 0.08, 2.0]} />
@@ -400,7 +423,6 @@ export const PrimarySchoolModel: React.FC<BuildingRenderProps> = ({
         </mesh>
       ))}
 
-      {/* Side Wing */}
       <mesh position={[-5.0, 1.75, 2.4]} castShadow receiveShadow>
         <boxGeometry args={[5.2, 3.0, 4.8]} />
         <primitive object={stuccoMat} attach="material" />
@@ -410,22 +432,25 @@ export const PrimarySchoolModel: React.FC<BuildingRenderProps> = ({
         <primitive object={roofMat} attach="material" />
       </mesh>
 
-      {/* Classroom windows */}
       {[-3.6, 0.4, 4.4].map((wx, i) => (
         <FramedWindow key={i} position={[wx, 1.85, -0.17]} width={2.3} height={0.95} windowEmissive={windowEmissive} windowIntensity={windowIntensity} />
       ))}
 
-      {/* Courtyard Flagpole */}
       <mesh position={[3.2, 2.9, 2.4]} castShadow>
         <cylinderGeometry args={[0.05, 0.07, 5.6, 8]} />
         <meshStandardMaterial color="#E2E8F0" metalness={0.65} roughness={0.3} />
+      </mesh>
+      {/* Ethiopian school courtyard flag */}
+      <mesh position={[3.75, 5.3, 2.4]}>
+        <boxGeometry args={[1.05, 0.6, 0.03]} />
+        <meshStandardMaterial color="#15803D" roughness={0.7} />
       </mesh>
       <ServiceMeterBox position={[-7.35, 1.4, -1.6]} />
     </group>
   );
 };
 
-// 6. Marketplace & Micro-Enterprises (Two-Storey Shopfront + Market Stalls + Corrugated Awnings)
+// 6. Marketplace & Micro-Enterprises
 export const MarketplaceModel: React.FC<BuildingRenderProps> = ({
   windowEmissive,
   windowIntensity,
@@ -441,16 +466,19 @@ export const MarketplaceModel: React.FC<BuildingRenderProps> = ({
         <boxGeometry args={[16.2, 0.2, 12.2]} />
         <meshStandardMaterial color="#57534E" roughness={0.95} />
       </mesh>
-      {/* Two-storey Commercial Shopfront Row */}
+      {/* G+1 Commercial Shopfront Row */}
       <mesh position={[0, 2.4, -3.0]} castShadow receiveShadow>
         <boxGeometry args={[14.2, 4.5, 4.4]} />
         <primitive object={stuccoMat} attach="material" />
+      </mesh>
+      <mesh position={[0, 2.35, -0.75]}>
+        <boxGeometry args={[14.4, 0.22, 0.35]} />
+        <meshStandardMaterial color="#94A3B8" roughness={0.7} />
       </mesh>
       <mesh position={[0, 4.82, -3.0]} rotation={[0.06, 0, 0]} castShadow>
         <boxGeometry args={[14.8, 0.24, 5.2]} />
         <primitive object={roofMat} attach="material" />
       </mesh>
-      {/* Ground floor steel shop roller shutters & upper windows */}
       {[-4.6, 0, 4.6].map((sx, idx) => (
         <React.Fragment key={idx}>
           <mesh position={[sx, 1.15, -0.77]}>
@@ -460,7 +488,6 @@ export const MarketplaceModel: React.FC<BuildingRenderProps> = ({
           <FramedWindow position={[sx, 3.4, -0.77]} width={2.2} height={0.95} windowEmissive={windowEmissive} windowIntensity={windowIntensity} />
         </React.Fragment>
       ))}
-      {/* 3 Market Stalls with Corrugated Awnings */}
       {[-4.5, 0, 4.5].map((sx, idx) => (
         <group key={idx} position={[sx, 0.2, 2.7]}>
           <mesh position={[0, 1.05, 0]} castShadow>
@@ -479,25 +506,25 @@ export const MarketplaceModel: React.FC<BuildingRenderProps> = ({
   );
 };
 
-// 7. Ethiopian Urban Residential Compound Cluster (Single-Storey + G+1 Townhouses + Walls & Gates)
+// 7. Ethiopian Urban Residential Compound Cluster (G+0, G+1 & G+2 Apartment Mix)
 export const ResidentialClusterModel: React.FC<{
   windowEmissive: string;
   windowIntensity: number;
   variant: string;
 }> = ({ windowEmissive, windowIntensity, variant }) => {
   const isEast = variant === 'bldg_res_east';
-  const offsets: { x: number; z: number; twoStorey: boolean }[] = isEast
+  const offsets: { x: number; z: number; floors: 1 | 2 | 3 }[] = isEast
     ? [
-        { x: -3.2, z: -5.2, twoStorey: false },
-        { x: 3.2, z: -5.2, twoStorey: true },
-        { x: -3.2, z: 5.2, twoStorey: false },
-        { x: 3.2, z: 5.2, twoStorey: false },
+        { x: -3.2, z: -5.2, floors: 1 },
+        { x: 3.2, z: -5.2, floors: 2 },
+        { x: -3.2, z: 5.2, floors: 1 },
+        { x: 3.2, z: 5.2, floors: 1 },
       ]
     : [
-        { x: -5.8, z: -2.6, twoStorey: variant === 'bldg_res_north' },
-        { x: 5.8, z: -2.6, twoStorey: false },
-        { x: -5.8, z: 2.6, twoStorey: false },
-        { x: 5.8, z: 2.6, twoStorey: variant === 'bldg_res_south' },
+        { x: -5.8, z: -2.6, floors: variant === 'bldg_res_north' ? 3 : 2 },
+        { x: 5.8, z: -2.6, floors: 1 },
+        { x: -5.8, z: 2.6, floors: 1 },
+        { x: 5.8, z: 2.6, floors: variant === 'bldg_res_south' ? 2 : 1 },
       ];
 
   const stuccoVariants = useMemo(
@@ -524,7 +551,6 @@ export const ResidentialClusterModel: React.FC<{
 
   return (
     <group>
-      {/* Compound ground */}
       <mesh position={[0, 0.08, 0]} receiveShadow>
         <boxGeometry args={[compW, 0.16, compD]} />
         <meshStandardMaterial color="#6D6155" roughness={0.95} />
@@ -532,38 +558,53 @@ export const ResidentialClusterModel: React.FC<{
       <CompoundWallWithGate width={compW} depth={compD} wallColor="#C6B9A8" gateWidth={2.8} />
 
       {offsets.map((h, idx) => {
-        const wallH = h.twoStorey ? 4.6 : 2.7;
+        const wallH = h.floors === 3 ? 6.8 : h.floors === 2 ? 4.7 : 2.7;
         return (
           <group key={idx} position={[h.x, 0.16, h.z]}>
             <mesh position={[0, wallH / 2, 0]} castShadow receiveShadow>
               <boxGeometry args={[5.2, wallH, 4.0]} />
               <primitive object={stuccoVariants[idx % stuccoVariants.length]} attach="material" />
             </mesh>
-            {/* Corrugated pitched roof */}
+            {/* Concrete cornice & floor belt courses */}
+            {h.floors >= 2 && (
+              <mesh position={[0, 2.55, 0]}>
+                <boxGeometry args={[5.34, 0.16, 4.14]} />
+                <meshStandardMaterial color="#94A3B8" roughness={0.82} />
+              </mesh>
+            )}
+            {h.floors === 3 && (
+              <mesh position={[0, 4.8, 0]}>
+                <boxGeometry args={[5.34, 0.16, 4.14]} />
+                <meshStandardMaterial color="#94A3B8" roughness={0.82} />
+              </mesh>
+            )}
             <mesh position={[0, wallH + 0.42, 0]} rotation={[0, Math.PI / 4, 0]} castShadow>
               <coneGeometry args={[3.95, 1.0, 4]} />
               <primitive object={roofVariants[idx % roofVariants.length]} attach="material" />
             </mesh>
-            {/* Ground floor window + timber door */}
             <FramedWindow position={[-1.0, 1.35, 2.02]} width={1.3} height={0.85} windowEmissive={windowEmissive} windowIntensity={windowIntensity} />
             <mesh position={[1.1, 1.05, 2.02]}>
               <boxGeometry args={[0.9, 1.9, 0.06]} />
               <meshStandardMaterial color="#5C4033" roughness={0.75} />
             </mesh>
-            {h.twoStorey && (
+            {h.floors >= 2 && (
               <>
-                <FramedWindow position={[-1.0, 3.4, 2.02]} width={1.3} height={0.85} windowEmissive={windowEmissive} windowIntensity={windowIntensity} />
-                <FramedWindow position={[1.1, 3.4, 2.02]} width={1.2} height={0.85} windowEmissive={windowEmissive} windowIntensity={windowIntensity} />
-                {/* Upper balcony rail */}
-                <mesh position={[0, 2.45, 2.25]} castShadow>
+                <FramedWindow position={[-1.0, 3.55, 2.02]} width={1.3} height={0.85} windowEmissive={windowEmissive} windowIntensity={windowIntensity} />
+                <FramedWindow position={[1.1, 3.55, 2.02]} width={1.2} height={0.85} windowEmissive={windowEmissive} windowIntensity={windowIntensity} />
+                <mesh position={[0, 2.65, 2.26]} castShadow>
                   <boxGeometry args={[3.2, 0.12, 0.5]} />
                   <meshStandardMaterial color="#94A3B8" roughness={0.6} />
                 </mesh>
               </>
             )}
-            {/* Rooftop water tank on two-storey houses */}
-            {h.twoStorey && (
-              <mesh position={[1.6, wallH + 0.7, -1.0]} castShadow>
+            {h.floors === 3 && (
+              <>
+                <FramedWindow position={[-1.0, 5.75, 2.02]} width={1.3} height={0.85} windowEmissive={windowEmissive} windowIntensity={windowIntensity} />
+                <FramedWindow position={[1.1, 5.75, 2.02]} width={1.2} height={0.85} windowEmissive={windowEmissive} windowIntensity={windowIntensity} />
+              </>
+            )}
+            {h.floors >= 2 && (
+              <mesh position={[1.6, wallH + 0.72, -1.0]} castShadow>
                 <cylinderGeometry args={[0.45, 0.45, 0.9, 12]} />
                 <meshStandardMaterial color="#0369A1" roughness={0.45} />
               </mesh>

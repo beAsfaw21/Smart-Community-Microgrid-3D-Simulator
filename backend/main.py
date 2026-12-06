@@ -62,6 +62,7 @@ app.add_middleware(
 
 class SimulationParamsPayload(BaseModel):
     pvCapacityKwp: float = 360.0
+    windCapacityKw: float = 60.0
     batteryCapacityKwh: float = 720.0
     batteryMaxChargeKw: float = 200.0
     batteryMaxDischargeKw: float = 240.0
@@ -145,6 +146,7 @@ def run_pandapower_radial_check(
 
 def solve_pyomo_equity_dispatch(
     pv_series: List[float],
+    wind_series: List[float],
     p1_demand: List[float],
     p2_demand: List[float],
     p3_demand: List[float],
@@ -181,8 +183,9 @@ def solve_pyomo_equity_dispatch(
     floor_ratio = params.minHouseholdEquityFloorPct / 100.0
 
     def balance_rule(mod, t):
+        w = wind_series[t] if t < len(wind_series) else 0.0
         return (
-            pv_series[t] + mod.p_grid[t] + mod.p_dis[t]
+            pv_series[t] + w + mod.p_grid[t] + mod.p_dis[t]
             == mod.serve_p1[t] + mod.serve_p2[t] + mod.serve_p3[t] + mod.p_chg[t] + mod.curtail[t]
         )
 

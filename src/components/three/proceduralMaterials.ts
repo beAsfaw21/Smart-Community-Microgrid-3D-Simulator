@@ -49,48 +49,65 @@ function cachedMaterial(key: string, builder: () => THREE.MeshStandardMaterial):
 }
 
 export function getLateriteSoilMaterial(): THREE.MeshStandardMaterial {
-  return cachedMaterial('laterite_soil', () => {
-    const map = cachedTexture('laterite_soil_albedo', () => {
+  return cachedMaterial('laterite_soil_v2', () => {
+    const map = cachedTexture('laterite_soil_albedo_v2', () => {
       const [c, ctx] = makeCanvas(512, 512);
-      ctx.fillStyle = '#7C6247';
+      ctx.fillStyle = '#826448';
       ctx.fillRect(0, 0, 512, 512);
-      for (let i = 0; i < 6500; i++) {
+      // Warm Rift-Valley clay-loam mottling
+      for (let i = 0; i < 8500; i++) {
         const x = Math.floor(hash2d(i, 1) * 512);
         const y = Math.floor(hash2d(i, 2) * 512);
         const r = hash2d(i, 3);
-        if (r < 0.35) ctx.fillStyle = 'rgba(138, 102, 66, 0.28)';
-        else if (r < 0.7) ctx.fillStyle = 'rgba(94, 88, 60, 0.25)';
-        else ctx.fillStyle = 'rgba(65, 52, 39, 0.22)';
-        ctx.fillRect(x, y, 2 + (i % 4), 2 + (i % 3));
+        if (r < 0.34) ctx.fillStyle = 'rgba(148, 106, 67, 0.28)';
+        else if (r < 0.66) ctx.fillStyle = 'rgba(98, 96, 62, 0.25)';
+        else if (r < 0.88) ctx.fillStyle = 'rgba(66, 53, 40, 0.22)';
+        else ctx.fillStyle = 'rgba(166, 146, 98, 0.22)';
+        ctx.fillRect(x, y, 2 + (i % 5), 2 + (i % 4));
       }
-      // Subtle dry savannah grass flecks
-      for (let i = 0; i < 900; i++) {
+      // Dry highland grass tufts & basalt pebbles
+      for (let i = 0; i < 1300; i++) {
         const x = Math.floor(hash2d(i, 11) * 512);
         const y = Math.floor(hash2d(i, 12) * 512);
-        ctx.fillStyle = i % 3 === 0 ? 'rgba(104, 118, 66, 0.22)' : 'rgba(154, 134, 82, 0.18)';
+        ctx.fillStyle = i % 3 === 0 ? 'rgba(92, 116, 58, 0.28)' : 'rgba(162, 142, 86, 0.22)';
         ctx.fillRect(x, y, 3, 2);
       }
-      return configureTexture(c, true, 26, 26);
+      return configureTexture(c, true, 30, 30);
     });
 
-    const bumpMap = cachedTexture('laterite_soil_bump', () => {
+    const bumpMap = cachedTexture('laterite_soil_bump_v2', () => {
       const [c, ctx] = makeCanvas(256, 256);
       ctx.fillStyle = '#808080';
       ctx.fillRect(0, 0, 256, 256);
-      for (let i = 0; i < 3200; i++) {
+      for (let i = 0; i < 3600; i++) {
         const x = Math.floor(hash2d(i, 21) * 256);
         const y = Math.floor(hash2d(i, 22) * 256);
-        const shade = Math.floor(90 + hash2d(i, 23) * 80);
+        const shade = Math.floor(85 + hash2d(i, 23) * 90);
         ctx.fillStyle = `rgb(${shade},${shade},${shade})`;
         ctx.fillRect(x, y, 2, 2);
       }
-      return configureTexture(c, false, 26, 26);
+      return configureTexture(c, false, 30, 30);
+    });
+
+    const roughnessMap = cachedTexture('laterite_soil_rough_v2', () => {
+      const [c, ctx] = makeCanvas(256, 256);
+      ctx.fillStyle = '#E6E6E6';
+      ctx.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 2000; i++) {
+        const x = Math.floor(hash2d(i, 25) * 256);
+        const y = Math.floor(hash2d(i, 26) * 256);
+        const shade = Math.floor(205 + hash2d(i, 27) * 45);
+        ctx.fillStyle = `rgb(${shade},${shade},${shade})`;
+        ctx.fillRect(x, y, 3, 3);
+      }
+      return configureTexture(c, false, 30, 30);
     });
 
     return new THREE.MeshStandardMaterial({
       map,
       bumpMap,
-      bumpScale: 0.18,
+      bumpScale: 0.22,
+      roughnessMap,
       roughness: 0.94,
       metalness: 0.02,
     });
@@ -98,32 +115,35 @@ export function getLateriteSoilMaterial(): THREE.MeshStandardMaterial {
 }
 
 export function getAsphaltMaterial(repeatX = 18, repeatY = 2): THREE.MeshStandardMaterial {
-  return cachedMaterial(`asphalt_${repeatX}_${repeatY}`, () => {
-    const map = cachedTexture(`asphalt_albedo_${repeatX}_${repeatY}`, () => {
+  return cachedMaterial(`asphalt_v2_${repeatX}_${repeatY}`, () => {
+    const map = cachedTexture(`asphalt_albedo_v2_${repeatX}_${repeatY}`, () => {
       const [c, ctx] = makeCanvas(256, 256);
-      ctx.fillStyle = '#2B303A';
+      ctx.fillStyle = '#2A2F38';
       ctx.fillRect(0, 0, 256, 256);
-      for (let i = 0; i < 4200; i++) {
+      for (let i = 0; i < 4800; i++) {
         const x = Math.floor(hash2d(i, 5) * 256);
         const y = Math.floor(hash2d(i, 6) * 256);
-        const v = Math.floor(32 + hash2d(i, 7) * 34);
-        ctx.fillStyle = `rgb(${v},${v + 2},${v + 6})`;
+        const v = Math.floor(30 + hash2d(i, 7) * 36);
+        ctx.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
         ctx.fillRect(x, y, 2, 2);
       }
-      // Subtle road dust near edges
-      ctx.fillStyle = 'rgba(130, 108, 82, 0.14)';
+      // Tire wear tracks + fine laterite dust at road shoulders
+      ctx.fillStyle = 'rgba(20, 24, 30, 0.22)';
+      ctx.fillRect(0, 62, 256, 36);
+      ctx.fillRect(0, 158, 256, 36);
+      ctx.fillStyle = 'rgba(136, 110, 80, 0.16)';
       ctx.fillRect(0, 0, 256, 18);
       ctx.fillRect(0, 238, 256, 18);
       return configureTexture(c, true, repeatX, repeatY);
     });
-    const bumpMap = cachedTexture(`asphalt_bump_${repeatX}_${repeatY}`, () => {
+    const bumpMap = cachedTexture(`asphalt_bump_v2_${repeatX}_${repeatY}`, () => {
       const [c, ctx] = makeCanvas(256, 256);
       ctx.fillStyle = '#808080';
       ctx.fillRect(0, 0, 256, 256);
-      for (let i = 0; i < 3600; i++) {
+      for (let i = 0; i < 3800; i++) {
         const x = Math.floor(hash2d(i, 31) * 256);
         const y = Math.floor(hash2d(i, 32) * 256);
-        const v = Math.floor(95 + hash2d(i, 33) * 70);
+        const v = Math.floor(92 + hash2d(i, 33) * 76);
         ctx.fillStyle = `rgb(${v},${v},${v})`;
         ctx.fillRect(x, y, 2, 2);
       }
@@ -133,22 +153,71 @@ export function getAsphaltMaterial(repeatX = 18, repeatY = 2): THREE.MeshStandar
       map,
       bumpMap,
       bumpScale: 0.06,
-      roughness: 0.87,
+      roughness: 0.86,
+      metalness: 0.04,
+    });
+  });
+}
+
+// Ethiopian Urban Basalt Cobblestone (Kobelstone) street texture
+export function getCobblestoneRoadMaterial(repeatX = 16, repeatY = 2): THREE.MeshStandardMaterial {
+  return cachedMaterial(`cobble_${repeatX}_${repeatY}`, () => {
+    const map = cachedTexture(`cobble_albedo_${repeatX}_${repeatY}`, () => {
+      const [c, ctx] = makeCanvas(256, 256);
+      ctx.fillStyle = '#524E4A';
+      ctx.fillRect(0, 0, 256, 256);
+      const rows = 16;
+      const cols = 12;
+      const h = 256 / rows;
+      const w = 256 / cols;
+      for (let r = 0; r < rows; r++) {
+        const offset = (r % 2) * (w * 0.5);
+        for (let col = -1; col <= cols; col++) {
+          const v = Math.floor(88 + hash2d(col + r * 13, r) * 32);
+          ctx.fillStyle = `rgb(${v + 4},${v + 2},${v - 2})`;
+          ctx.fillRect(col * w + offset + 1.5, r * h + 1.5, w - 3, h - 3);
+        }
+      }
+      return configureTexture(c, true, repeatX, repeatY);
+    });
+    const bumpMap = cachedTexture(`cobble_bump_${repeatX}_${repeatY}`, () => {
+      const [c, ctx] = makeCanvas(256, 256);
+      ctx.fillStyle = '#404040';
+      ctx.fillRect(0, 0, 256, 256);
+      const rows = 16;
+      const cols = 12;
+      const h = 256 / rows;
+      const w = 256 / cols;
+      for (let r = 0; r < rows; r++) {
+        const offset = (r % 2) * (w * 0.5);
+        for (let col = -1; col <= cols; col++) {
+          const v = Math.floor(155 + hash2d(col * 7, r * 11) * 55);
+          ctx.fillStyle = `rgb(${v},${v},${v})`;
+          ctx.fillRect(col * w + offset + 2, r * h + 2, w - 4, h - 4);
+        }
+      }
+      return configureTexture(c, false, repeatX, repeatY);
+    });
+    return new THREE.MeshStandardMaterial({
+      map,
+      bumpMap,
+      bumpScale: 0.1,
+      roughness: 0.89,
       metalness: 0.04,
     });
   });
 }
 
 export function getUnpavedLateriteMaterial(): THREE.MeshStandardMaterial {
-  return cachedMaterial('unpaved_laterite', () => {
-    const map = cachedTexture('unpaved_laterite_map', () => {
+  return cachedMaterial('unpaved_laterite_v2', () => {
+    const map = cachedTexture('unpaved_laterite_map_v2', () => {
       const [c, ctx] = makeCanvas(256, 256);
-      ctx.fillStyle = '#9B6B46';
+      ctx.fillStyle = '#9D6C46';
       ctx.fillRect(0, 0, 256, 256);
-      for (let i = 0; i < 3000; i++) {
+      for (let i = 0; i < 3400; i++) {
         const x = Math.floor(hash2d(i, 41) * 256);
         const y = Math.floor(hash2d(i, 42) * 256);
-        ctx.fillStyle = i % 2 === 0 ? 'rgba(176,120,76,0.28)' : 'rgba(105,68,42,0.26)';
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(176,120,76,0.3)' : 'rgba(105,68,42,0.28)';
         ctx.fillRect(x, y, 3, 2);
       }
       return configureTexture(c, true, 12, 2);
@@ -162,12 +231,12 @@ export function getUnpavedLateriteMaterial(): THREE.MeshStandardMaterial {
 }
 
 export function getConcreteSidewalkMaterial(): THREE.MeshStandardMaterial {
-  return cachedMaterial('concrete_sidewalk', () => {
-    const map = cachedTexture('concrete_sidewalk_map', () => {
+  return cachedMaterial('concrete_sidewalk_v2', () => {
+    const map = cachedTexture('concrete_sidewalk_map_v2', () => {
       const [c, ctx] = makeCanvas(256, 256);
-      ctx.fillStyle = '#9CA3AF';
+      ctx.fillStyle = '#A3AAB4';
       ctx.fillRect(0, 0, 256, 256);
-      ctx.strokeStyle = 'rgba(75,85,99,0.45)';
+      ctx.strokeStyle = 'rgba(71,85,105,0.45)';
       ctx.lineWidth = 2;
       for (let x = 0; x <= 256; x += 64) {
         ctx.beginPath();
@@ -175,7 +244,7 @@ export function getConcreteSidewalkMaterial(): THREE.MeshStandardMaterial {
         ctx.lineTo(x, 256);
         ctx.stroke();
       }
-      for (let i = 0; i < 2000; i++) {
+      for (let i = 0; i < 2200; i++) {
         const x = Math.floor(hash2d(i, 51) * 256);
         const y = Math.floor(hash2d(i, 52) * 256);
         ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.07)';
@@ -192,28 +261,28 @@ export function getConcreteSidewalkMaterial(): THREE.MeshStandardMaterial {
 }
 
 export function getGravelPadMaterial(): THREE.MeshStandardMaterial {
-  return cachedMaterial('gravel_pad', () => {
-    const map = cachedTexture('gravel_pad_map', () => {
+  return cachedMaterial('gravel_pad_v2', () => {
+    const map = cachedTexture('gravel_pad_map_v2', () => {
       const [c, ctx] = makeCanvas(256, 256);
       ctx.fillStyle = '#6B7280';
       ctx.fillRect(0, 0, 256, 256);
-      for (let i = 0; i < 4500; i++) {
+      for (let i = 0; i < 4800; i++) {
         const x = Math.floor(hash2d(i, 61) * 256);
         const y = Math.floor(hash2d(i, 62) * 256);
-        const s = Math.floor(80 + hash2d(i, 63) * 85);
+        const s = Math.floor(78 + hash2d(i, 63) * 88);
         ctx.fillStyle = `rgb(${s},${s},${s + 4})`;
         ctx.fillRect(x, y, 2, 2);
       }
       return configureTexture(c, true, 6, 6);
     });
-    const bumpMap = cachedTexture('gravel_pad_bump', () => {
+    const bumpMap = cachedTexture('gravel_pad_bump_v2', () => {
       const [c, ctx] = makeCanvas(256, 256);
       ctx.fillStyle = '#808080';
       ctx.fillRect(0, 0, 256, 256);
-      for (let i = 0; i < 4500; i++) {
+      for (let i = 0; i < 4800; i++) {
         const x = Math.floor(hash2d(i, 64) * 256);
         const y = Math.floor(hash2d(i, 65) * 256);
-        const s = Math.floor(60 + hash2d(i, 66) * 140);
+        const s = Math.floor(60 + hash2d(i, 66) * 145);
         ctx.fillStyle = `rgb(${s},${s},${s})`;
         ctx.fillRect(x, y, 2, 2);
       }
@@ -222,7 +291,7 @@ export function getGravelPadMaterial(): THREE.MeshStandardMaterial {
     return new THREE.MeshStandardMaterial({
       map,
       bumpMap,
-      bumpScale: 0.1,
+      bumpScale: 0.11,
       roughness: 0.94,
       metalness: 0.05,
     });
@@ -230,34 +299,34 @@ export function getGravelPadMaterial(): THREE.MeshStandardMaterial {
 }
 
 export function getStuccoMaterial(tintHex: string): THREE.MeshStandardMaterial {
-  return cachedMaterial(`stucco_${tintHex}`, () => {
-    const bumpMap = cachedTexture('stucco_bump', () => {
+  return cachedMaterial(`stucco_v2_${tintHex}`, () => {
+    const bumpMap = cachedTexture('stucco_bump_v2', () => {
       const [c, ctx] = makeCanvas(256, 256);
       ctx.fillStyle = '#808080';
       ctx.fillRect(0, 0, 256, 256);
-      for (let i = 0; i < 3800; i++) {
+      for (let i = 0; i < 4200; i++) {
         const x = Math.floor(hash2d(i, 71) * 256);
         const y = Math.floor(hash2d(i, 72) * 256);
-        const s = Math.floor(98 + hash2d(i, 73) * 58);
+        const s = Math.floor(96 + hash2d(i, 73) * 62);
         ctx.fillStyle = `rgb(${s},${s},${s})`;
         ctx.fillRect(x, y, 2, 2);
       }
       return configureTexture(c, false, 3, 2);
     });
-    const map = cachedTexture(`stucco_albedo_${tintHex}`, () => {
+    const map = cachedTexture(`stucco_albedo_v2_${tintHex}`, () => {
       const [c, ctx] = makeCanvas(256, 256);
       ctx.fillStyle = tintHex;
       ctx.fillRect(0, 0, 256, 256);
-      // Subtle plaster weathering near lower plinth
-      const grad = ctx.createLinearGradient(0, 210, 0, 256);
+      // Subtle plaster trowel marks & lower plinth weathering
+      const grad = ctx.createLinearGradient(0, 206, 0, 256);
       grad.addColorStop(0, 'rgba(92,70,50,0)');
-      grad.addColorStop(1, 'rgba(92,70,50,0.22)');
+      grad.addColorStop(1, 'rgba(92,70,50,0.24)');
       ctx.fillStyle = grad;
-      ctx.fillRect(0, 210, 256, 46);
-      for (let i = 0; i < 1600; i++) {
+      ctx.fillRect(0, 206, 256, 50);
+      for (let i = 0; i < 1800; i++) {
         const x = Math.floor(hash2d(i, 75) * 256);
         const y = Math.floor(hash2d(i, 76) * 256);
-        ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.04)';
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.045)' : 'rgba(0,0,0,0.045)';
         ctx.fillRect(x, y, 3, 2);
       }
       return configureTexture(c, true, 2, 1);
@@ -265,7 +334,7 @@ export function getStuccoMaterial(tintHex: string): THREE.MeshStandardMaterial {
     return new THREE.MeshStandardMaterial({
       map,
       bumpMap,
-      bumpScale: 0.05,
+      bumpScale: 0.055,
       roughness: 0.86,
       metalness: 0.02,
     });
@@ -273,8 +342,8 @@ export function getStuccoMaterial(tintHex: string): THREE.MeshStandardMaterial {
 }
 
 export function getCorrugatedIronMaterial(tintHex: string, metalness = 0.48): THREE.MeshStandardMaterial {
-  return cachedMaterial(`corrugated_${tintHex}_${metalness}`, () => {
-    const bumpMap = cachedTexture('corrugated_bump', () => {
+  return cachedMaterial(`corrugated_v2_${tintHex}_${metalness}`, () => {
+    const bumpMap = cachedTexture('corrugated_bump_v2', () => {
       const [c, ctx] = makeCanvas(256, 256);
       for (let x = 0; x < 256; x++) {
         const wave = Math.floor(128 + 115 * Math.sin((x / 256) * Math.PI * 32));
@@ -283,17 +352,16 @@ export function getCorrugatedIronMaterial(tintHex: string, metalness = 0.48): TH
       }
       return configureTexture(c, false, 3, 2);
     });
-    const map = cachedTexture(`corrugated_albedo_${tintHex}`, () => {
+    const map = cachedTexture(`corrugated_albedo_v2_${tintHex}`, () => {
       const [c, ctx] = makeCanvas(256, 256);
       ctx.fillStyle = tintHex;
       ctx.fillRect(0, 0, 256, 256);
       for (let x = 0; x < 256; x++) {
         const shade = Math.sin((x / 256) * Math.PI * 32);
-        ctx.fillStyle = shade > 0 ? 'rgba(255,255,255,0.09)' : 'rgba(0,0,0,0.12)';
+        ctx.fillStyle = shade > 0 ? 'rgba(255,255,255,0.09)' : 'rgba(0,0,0,0.13)';
         ctx.fillRect(x, 0, 1, 256);
       }
-      // Sheet lap seams
-      ctx.fillStyle = 'rgba(0,0,0,0.18)';
+      ctx.fillStyle = 'rgba(0,0,0,0.2)';
       ctx.fillRect(0, 126, 256, 2);
       return configureTexture(c, true, 3, 2);
     });
@@ -301,20 +369,19 @@ export function getCorrugatedIronMaterial(tintHex: string, metalness = 0.48): TH
       map,
       bumpMap,
       bumpScale: 0.09,
-      roughness: 0.48,
+      roughness: 0.46,
       metalness,
     });
   });
 }
 
 export function getSolarPanelMaterial(pvActive: boolean): THREE.MeshStandardMaterial {
-  const key = pvActive ? 'solar_cells_active' : 'solar_cells_dark';
+  const key = pvActive ? 'solar_cells_active_v2' : 'solar_cells_dark_v2';
   return cachedMaterial(key, () => {
-    const map = cachedTexture('solar_cells_albedo', () => {
+    const map = cachedTexture('solar_cells_albedo_v2', () => {
       const [c, ctx] = makeCanvas(512, 256);
-      ctx.fillStyle = '#0F254A';
+      ctx.fillStyle = '#0D2144';
       ctx.fillRect(0, 0, 512, 256);
-      // 12x6 monocrystalline cell matrix
       const cols = 12;
       const rows = 6;
       const cw = 512 / cols;
@@ -323,15 +390,13 @@ export function getSolarPanelMaterial(pvActive: boolean): THREE.MeshStandardMate
         for (let col = 0; col < cols; col++) {
           const x = col * cw;
           const y = r * ch;
-          ctx.fillStyle = (r + col) % 2 === 0 ? '#142F5E' : '#112952';
+          ctx.fillStyle = (r + col) % 2 === 0 ? '#143162' : '#102954';
           ctx.fillRect(x + 2, y + 2, cw - 4, ch - 4);
-          // Thin silver busbars
-          ctx.fillStyle = 'rgba(203, 213, 225, 0.35)';
+          ctx.fillStyle = 'rgba(203, 213, 225, 0.36)';
           ctx.fillRect(x + cw * 0.33, y + 2, 1, ch - 4);
           ctx.fillRect(x + cw * 0.66, y + 2, 1, ch - 4);
         }
       }
-      // Silver cell grid lines
       ctx.strokeStyle = '#94A3B8';
       ctx.lineWidth = 1.5;
       for (let col = 0; col <= cols; col++) {
@@ -360,26 +425,24 @@ export function getSolarPanelMaterial(pvActive: boolean): THREE.MeshStandardMate
 }
 
 export function getBessContainerMaterial(): THREE.MeshStandardMaterial {
-  return cachedMaterial('bess_container_steel', () => {
-    const bumpMap = cachedTexture('bess_corrugation_bump', () => {
+  return cachedMaterial('bess_container_steel_v2', () => {
+    const bumpMap = cachedTexture('bess_corrugation_bump_v2', () => {
       const [c, ctx] = makeCanvas(256, 256);
       for (let x = 0; x < 256; x++) {
-        const v = (x % 16) < 8 ? 170 : 90;
+        const v = (x % 16) < 8 ? 175 : 88;
         ctx.fillStyle = `rgb(${v},${v},${v})`;
         ctx.fillRect(x, 0, 1, 256);
       }
       return configureTexture(c, false, 4, 1);
     });
-    const map = cachedTexture('bess_container_albedo', () => {
+    const map = cachedTexture('bess_container_albedo_v2', () => {
       const [c, ctx] = makeCanvas(512, 256);
       ctx.fillStyle = '#E2E8F0';
       ctx.fillRect(0, 0, 512, 256);
-      // Container steel ribs shading
       for (let x = 0; x < 512; x += 16) {
         ctx.fillStyle = 'rgba(15, 23, 42, 0.08)';
         ctx.fillRect(x, 0, 6, 256);
       }
-      // Subtle safety stripe and technical markings
       ctx.fillStyle = '#0F766E';
       ctx.fillRect(0, 210, 512, 18);
       ctx.fillStyle = '#F59E0B';
@@ -396,44 +459,79 @@ export function getBessContainerMaterial(): THREE.MeshStandardMaterial {
       map,
       bumpMap,
       bumpScale: 0.08,
-      roughness: 0.45,
-      metalness: 0.42,
+      roughness: 0.44,
+      metalness: 0.44,
     });
   });
 }
 
 export function getTransformerTankMaterial(): THREE.MeshStandardMaterial {
-  return cachedMaterial('transformer_tank_ansi61', () => {
+  return cachedMaterial('transformer_tank_ansi61_v2', () => {
+    const map = cachedTexture('tx_tank_albedo', () => {
+      const [c, ctx] = makeCanvas(256, 256);
+      ctx.fillStyle = '#6E7B85';
+      ctx.fillRect(0, 0, 256, 256);
+      ctx.strokeStyle = 'rgba(30,41,59,0.28)';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(8, 8, 240, 240);
+      for (let i = 0; i < 1200; i++) {
+        const x = Math.floor(hash2d(i, 91) * 256);
+        const y = Math.floor(hash2d(i, 92) * 256);
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.05)';
+        ctx.fillRect(x, y, 2, 2);
+      }
+      return configureTexture(c, true, 1, 1);
+    });
     return new THREE.MeshStandardMaterial({
-      color: '#6E7B85',
-      roughness: 0.42,
-      metalness: 0.52,
+      map,
+      roughness: 0.4,
+      metalness: 0.56,
+    });
+  });
+}
+
+export function getWindTowerMaterial(): THREE.MeshStandardMaterial {
+  return cachedMaterial('wind_tower_steel', () => {
+    const map = cachedTexture('wind_tower_albedo', () => {
+      const [c, ctx] = makeCanvas(256, 256);
+      ctx.fillStyle = '#EAEFF5';
+      ctx.fillRect(0, 0, 256, 256);
+      // Flange weld rings
+      ctx.fillStyle = 'rgba(100,116,139,0.26)';
+      ctx.fillRect(0, 82, 256, 4);
+      ctx.fillRect(0, 170, 256, 4);
+      return configureTexture(c, true, 1, 2);
+    });
+    return new THREE.MeshStandardMaterial({
+      map,
+      roughness: 0.34,
+      metalness: 0.32,
     });
   });
 }
 
 export function getPorcelainInsulatorMaterial(): THREE.MeshStandardMaterial {
-  return cachedMaterial('porcelain_brown', () => {
+  return cachedMaterial('porcelain_brown_v2', () => {
     return new THREE.MeshStandardMaterial({
       color: '#5C3326',
-      roughness: 0.18,
+      roughness: 0.16,
       metalness: 0.08,
     });
   });
 }
 
 export function getGalvanizedSteelMaterial(): THREE.MeshStandardMaterial {
-  return cachedMaterial('galvanized_steel', () => {
+  return cachedMaterial('galvanized_steel_v2', () => {
     return new THREE.MeshStandardMaterial({
       color: '#9BA5B0',
-      roughness: 0.36,
-      metalness: 0.72,
+      roughness: 0.35,
+      metalness: 0.74,
     });
   });
 }
 
 export function getSpunConcretePoleMaterial(): THREE.MeshStandardMaterial {
-  return cachedMaterial('spun_concrete_pole', () => {
+  return cachedMaterial('spun_concrete_pole_v2', () => {
     return new THREE.MeshStandardMaterial({
       color: '#A1A1AA',
       roughness: 0.88,
@@ -443,7 +541,7 @@ export function getSpunConcretePoleMaterial(): THREE.MeshStandardMaterial {
 }
 
 export function getWoodPoleMaterial(): THREE.MeshStandardMaterial {
-  return cachedMaterial('wood_pole_eucalyptus', () => {
+  return cachedMaterial('wood_pole_eucalyptus_v2', () => {
     return new THREE.MeshStandardMaterial({
       color: '#5C4634',
       roughness: 0.9,
@@ -453,11 +551,11 @@ export function getWoodPoleMaterial(): THREE.MeshStandardMaterial {
 }
 
 export function getCopperMaterial(): THREE.MeshStandardMaterial {
-  return cachedMaterial('copper_bus_earth', () => {
+  return cachedMaterial('copper_bus_earth_v2', () => {
     return new THREE.MeshStandardMaterial({
       color: '#B4693E',
-      roughness: 0.28,
-      metalness: 0.85,
+      roughness: 0.26,
+      metalness: 0.88,
     });
   });
 }
@@ -478,7 +576,7 @@ export function getTransformerNameplateTexture(ratedKva: number, hvKv: number, l
     ctx.fillText(`HV ${hvKv} kV / LV ${lvKv} kV`, 18, 66);
     ctx.fillStyle = '#FBBF24';
     ctx.font = '13px system-ui, sans-serif';
-    ctx.fillText('50 Hz · Dyn11 · Representative', 18, 96);
+    ctx.fillText('50 Hz · Dyn11 · Assumed Spec', 18, 96);
     return configureTexture(c, true, 1, 1);
   });
 }
@@ -492,11 +590,80 @@ export function getSafetySignTexture(title: string, subtitle: string): THREE.Can
     ctx.lineWidth = 8;
     ctx.strokeRect(6, 6, 244, 116);
     ctx.fillStyle = '#111827';
-    ctx.font = 'bold 24px system-ui, sans-serif';
+    ctx.font = 'bold 22px system-ui, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(title, 128, 56);
-    ctx.font = 'bold 17px ui-monospace, monospace';
-    ctx.fillText(subtitle, 128, 92);
+    ctx.fillText(title, 128, 54);
+    ctx.font = 'bold 16px ui-monospace, monospace';
+    ctx.fillText(subtitle, 128, 90);
     return configureTexture(c, true, 1, 1);
   });
+}
+
+export function drawScadaWallCanvas(
+  canvas: HTMLCanvasElement,
+  data: {
+    demandKw: number;
+    pvKw: number;
+    windKw: number;
+    socPct: number;
+    gridKw: number;
+    gridOnline: boolean;
+    status: string;
+    timeLabel: string;
+  }
+): void {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  ctx.fillStyle = '#07111E';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  ctx.strokeStyle = '#0EA5E9';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(4, 4, canvas.width - 8, canvas.height - 8);
+
+  ctx.fillStyle = '#38BDF8';
+  ctx.font = 'bold 20px ui-monospace, monospace';
+  ctx.fillText(`AI-EMS SCADA · ${data.timeLabel}`, 18, 34);
+
+  ctx.fillStyle = data.status === 'Nominal' ? '#10B981' : data.status === 'Islanded' ? '#F59E0B' : '#EF4444';
+  ctx.font = 'bold 18px ui-monospace, monospace';
+  ctx.fillText(data.status.toUpperCase(), 350, 34);
+
+  // Live metrics tiles
+  const tiles = [
+    { label: 'DEMAND', val: `${data.demandKw.toFixed(0)} kW`, color: '#F8FAFC' },
+    { label: 'SOLAR PV', val: `${data.pvKw.toFixed(0)} kW`, color: '#FBBF24' },
+    { label: 'WIND GEN', val: `${data.windKw.toFixed(0)} kW`, color: '#34D399' },
+    { label: 'BESS SoC', val: `${data.socPct.toFixed(0)}%`, color: '#22D3EE' },
+  ];
+  tiles.forEach((t, i) => {
+    const x = 18 + i * 120;
+    ctx.fillStyle = '#0F172A';
+    ctx.fillRect(x, 54, 110, 74);
+    ctx.strokeStyle = '#1E293B';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x, 54, 110, 74);
+    ctx.fillStyle = '#94A3B8';
+    ctx.font = '12px system-ui, sans-serif';
+    ctx.fillText(t.label, x + 10, 76);
+    ctx.fillStyle = t.color;
+    ctx.font = 'bold 20px ui-monospace, monospace';
+    ctx.fillText(t.val, x + 10, 110);
+  });
+
+  // Mini single-line bus schematic bar
+  ctx.strokeStyle = '#38BDF8';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(28, 178);
+  ctx.lineTo(484, 178);
+  ctx.stroke();
+
+  ctx.fillStyle = data.gridOnline ? '#60A5FA' : '#EF4444';
+  ctx.font = 'bold 15px ui-monospace, monospace';
+  ctx.fillText(
+    data.gridOnline ? `EEU GRID IMPORT: ${data.gridKw.toFixed(1)} kW` : 'GRID DISCONNECTED · ISLANDED CONTROL',
+    18,
+    220
+  );
 }

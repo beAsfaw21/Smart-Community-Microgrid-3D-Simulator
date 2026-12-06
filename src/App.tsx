@@ -177,6 +177,7 @@ export default function App() {
             <AdamaNeighborhoodScene
               assets={ADAMA_ASSETS}
               step={currentStep}
+              allSteps={simulationResult.steps}
               params={params}
               selectedAssetId={selectedAssetId}
               onSelectAsset={setSelectedAssetId}

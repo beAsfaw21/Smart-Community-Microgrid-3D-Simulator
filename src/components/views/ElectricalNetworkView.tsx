@@ -52,11 +52,43 @@ export const ElectricalNetworkView: React.FC<ElectricalNetworkViewProps> = ({
 
         <div className="overflow-x-auto">
           <svg
-            viewBox="0 0 880 280"
-            className="w-full min-w-[680px] h-64 bg-[#07090E] border border-slate-800 rounded"
+            viewBox="0 0 880 300"
+            className="w-full min-w-[680px] h-72 bg-[#07090E] border border-slate-800 rounded"
             role="img"
             aria-label="Single-line electrical diagram of Adama community microgrid"
           >
+            {/* 132/66 kV Regional HV Corridor */}
+            <g
+              className="cursor-pointer"
+              onClick={() => onSelectAsset('hv_corridor_132')}
+            >
+              <rect
+                x="14"
+                y="18"
+                width="145"
+                height="48"
+                rx="6"
+                fill="#0F172A"
+                stroke={step.gridConnected ? '#60A5FA' : '#EF4444'}
+                strokeWidth="1.5"
+              />
+              <text x="86" y="38" textAnchor="middle" fill="#BAE6FD" fontSize="10" fontWeight="600">
+                132/66 kV HV Corridor
+              </text>
+              <text x="86" y="54" textAnchor="middle" fill={step.gridConnected ? '#60A5FA' : '#F87171'} fontSize="10" fontFamily="monospace">
+                {step.gridConnected ? 'Energized' : 'Offline'}
+              </text>
+            </g>
+            <line
+              x1="86"
+              y1="66"
+              x2="86"
+              y2="95"
+              stroke={step.gridConnected ? '#3B82F6' : '#EF4444'}
+              strokeWidth="2"
+              strokeDasharray={step.gridConnected ? undefined : '4 4'}
+            />
+
             {/* Grid Substation Node */}
             <g
               className="cursor-pointer"
@@ -112,30 +144,43 @@ export const ElectricalNetworkView: React.FC<ElectricalNetworkViewProps> = ({
 
             {/* Main 0.4 kV Microgrid AC Busbar */}
             <line x1="345" y1="135" x2="430" y2="135" stroke="#06B6D4" strokeWidth="3" />
-            <line x1="430" y1="45" x2="430" y2="235" stroke="#06B6D4" strokeWidth="4" />
+            <line x1="430" y1="35" x2="430" y2="265" stroke="#06B6D4" strokeWidth="4" />
 
-            {/* PV & BESS Infeed to AC Busbar */}
+            {/* PV, Wind & BESS Infeed to AC Busbar */}
             <g className="cursor-pointer" onClick={() => onSelectAsset('solar_pv_park')}>
-              <rect x="225" y="16" width="145" height="58" rx="6" fill="#0F172A" stroke="#F59E0B" strokeWidth="1.5" />
-              <text x="297" y="38" textAnchor="middle" fill="#FDE68A" fontSize="11" fontWeight="600">
+              <rect x="225" y="14" width="145" height="54" rx="6" fill="#0F172A" stroke="#F59E0B" strokeWidth="1.5" />
+              <text x="297" y="34" textAnchor="middle" fill="#FDE68A" fontSize="10.5" fontWeight="600">
                 Solar PV ({params.pvCapacityKwp} kWp)
               </text>
-              <text x="297" y="57" textAnchor="middle" fill="#F59E0B" fontSize="11" fontFamily="monospace">
+              <text x="297" y="52" textAnchor="middle" fill="#F59E0B" fontSize="10.5" fontFamily="monospace">
                 {step.pvGenerationKw.toFixed(1)} kW ({step.irradianceWm2.toFixed(0)} W/m²)
               </text>
             </g>
-            <line x1="370" y1="45" x2="430" y2="45" stroke="#F59E0B" strokeWidth="2.2" />
+            <line x1="370" y1="41" x2="430" y2="41" stroke="#F59E0B" strokeWidth="2.2" />
+
+            <g className="cursor-pointer" onClick={() => onSelectAsset('wind_turbine_north')}>
+              <rect x="14" y="210" width="145" height="54" rx="6" fill="#0F172A" stroke="#34D399" strokeWidth="1.5" />
+              <text x="86" y="230" textAnchor="middle" fill="#A7F3D0" fontSize="10.5" fontWeight="600">
+                Wind ({params.windCapacityKw} kW · Proposed)
+              </text>
+              <text x="86" y="248" textAnchor="middle" fill="#34D399" fontSize="10.5" fontFamily="monospace">
+                {step.windGenerationKw.toFixed(1)} kW ({step.windSpeedMs.toFixed(1)} m/s)
+              </text>
+            </g>
+            <line x1="159" y1="274" x2="430" y2="274" stroke="#34D399" strokeWidth="1.8" opacity="0.8" />
+            <line x1="86" y1="264" x2="86" y2="274" stroke="#34D399" strokeWidth="1.8" opacity="0.8" />
+            <line x1="430" y1="265" x2="430" y2="274" stroke="#06B6D4" strokeWidth="3" />
 
             <g className="cursor-pointer" onClick={() => onSelectAsset('bess_container')}>
-              <rect x="225" y="205" width="145" height="58" rx="6" fill="#0F172A" stroke="#06B6D4" strokeWidth="1.5" />
-              <text x="297" y="227" textAnchor="middle" fill="#BAE6FD" fontSize="11" fontWeight="600">
+              <rect x="225" y="198" width="145" height="54" rx="6" fill="#0F172A" stroke="#06B6D4" strokeWidth="1.5" />
+              <text x="297" y="218" textAnchor="middle" fill="#BAE6FD" fontSize="10.5" fontWeight="600">
                 BESS ({params.batteryCapacityKwh} kWh)
               </text>
-              <text x="297" y="246" textAnchor="middle" fill="#22D3EE" fontSize="11" fontFamily="monospace">
+              <text x="297" y="236" textAnchor="middle" fill="#22D3EE" fontSize="10.5" fontFamily="monospace">
                 SoC {step.batterySocPct.toFixed(1)}% · {step.batteryPowerKw >= 0 ? `+${step.batteryPowerKw.toFixed(1)}` : step.batteryPowerKw.toFixed(1)} kW
               </text>
             </g>
-            <line x1="370" y1="235" x2="430" y2="235" stroke="#06B6D4" strokeWidth="2.2" />
+            <line x1="370" y1="225" x2="430" y2="225" stroke="#06B6D4" strokeWidth="2.2" />
 
             {/* Downstream Radial Buses */}
             {/* Bus B1 Critical */}
