@@ -1,0 +1,322 @@
+export type DataProvenance =
+  | 'Measured data'
+  | 'Published research data'
+  | 'GIS-derived data'
+  | 'Forecasted data'
+  | 'Synthetic data'
+  | 'User-defined assumptions';
+
+export type SpatialLayerClass =
+  | 'Actual geographic data'
+  | 'Modelled infrastructure'
+  | 'Assumed buildings and loads'
+  | 'Proposed future infrastructure';
+
+export type LoadPriority = 1 | 2 | 3;
+
+export type BuildingSector =
+  | 'health'
+  | 'water'
+  | 'shelter'
+  | 'community'
+  | 'school'
+  | 'residential'
+  | 'business';
+
+export type EngineeringClassification =
+  | 'Verified existing infrastructure'
+  | 'Proposed new microgrid equipment'
+  | 'Assumed electrical connections'
+  | 'Synthetic or illustrative buildings';
+
+export type InfrastructureType =
+  | 'solar_pv'
+  | 'bess'
+  | 'transformer'
+  | 'pole_transformer'
+  | 'substation'
+  | 'control_centre'
+  | 'building';
+
+export type DispatchStrategy = 'rule_based' | 'optimization' | 'ai_optimization';
+
+export type WeatherProfile = 'clear_dry' | 'partly_cloudy' | 'kiremt_overcast';
+
+export type ScenarioId = 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H' | 'I';
+
+export interface MicrogridAsset {
+  id: string;
+  name: string;
+  type: InfrastructureType;
+  sector?: BuildingSector;
+  priority?: LoadPriority;
+  layerClass: SpatialLayerClass;
+  provenance: DataProvenance;
+  busId: 'B1_CRITICAL' | 'B2_COMMUNITY' | 'B3_RESIDENTIAL' | 'B0_GRID';
+  position: [number, number, number];
+  footprint: [number, number, number]; // width, height, depth in meters
+  rotationY?: number;
+  basePeakLoadKw: number;
+  floodExposed: boolean;
+  description: string;
+  sourceNote: string;
+  engineeringClass?: EngineeringClassification;
+  ratedKva?: number;
+  primaryVoltageKv?: number;
+  secondaryVoltageKv?: number;
+  isRepresentativeRating?: boolean;
+  upstreamIds?: string[];
+  downstreamIds?: string[];
+}
+
+export interface SimulationParams {
+  // Solar parameters
+  pvCapacityKwp: number;
+  irradianceScale: number; // multiplier 0.2 - 1.3 (1.0 = Adama clear sky ~950 W/m2 peak)
+  panelEfficiencyPct: number; // e.g. 20.5%
+  cloudCoverPct: number; // 0 - 100%
+  ambientTempC: number; // e.g. 24°C daytime baseline
+
+  // Battery parameters
+  batteryCapacityKwh: number;
+  batteryMaxChargeKw: number;
+  batteryMaxDischargeKw: number;
+  initialSocPct: number;
+  minSocPct: number;
+  roundTripEfficiencyPct: number;
+  batteryHealthPct: number; // 100% nominal, reduced in Scenario F
+
+  // Community demand scaling (kW peak per sector)
+  householdPeakKw: number;
+  healthCentrePeakKw: number;
+  schoolPeakKw: number;
+  waterPumpingPeakKw: number;
+  communityCentrePeakKw: number;
+  businessPeakKw: number;
+  emergencyShelterPeakKw: number;
+
+  // Grid conditions
+  gridConnected: boolean;
+  gridImportLimitKw: number;
+  gridExportPermitted: boolean;
+  gridAvailabilityPct: number;
+  gridRestorationHour: number; // hour at which grid reconnects if outage scheduled
+
+  // Simulation horizon & mode
+  durationHours: 24 | 72;
+  weatherProfile: WeatherProfile;
+  strategy: DispatchStrategy;
+  minHouseholdEquityFloorPct: number; // minimum household share protected during outages when feasible
+  floodSeverityActive: boolean;
+  emergencySurgeActive: boolean;
+  outageStartHour: number;
+  outageDurationHours: number;
+}
+
+export interface AssetHourAllocation {
+  assetId: string;
+  assetName: string;
+  sector: BuildingSector;
+  priority: LoadPriority;
+  busId: string;
+  demandKw: number;
+  allocatedKw: number;
+  unservedKw: number;
+  servedPct: number;
+  status: 'Supplied' | 'Curtailed' | 'Disconnected' | 'Flood Isolated';
+  reason: string;
+}
+
+export interface HourlySimulationStep {
+  hourIndex: number; // 0 .. durationHours-1
+  hourOfDay: number; // 0 .. 23
+  dayNumber: number; // 1 .. 3
+  label: string;
+
+  // Weather & Solar
+  solarElevationDeg: number;
+  irradianceWm2: number;
+  forecastIrradianceWm2: number;
+  cellTempC: number;
+  pvPotentialKw: number;
+  pvGenerationKw: number;
+  pvForecastKw: number;
+  pvCurtailmentKw: number;
+
+  // Battery
+  batteryPowerKw: number; // + charging, - discharging
+  batterySocPct: number;
+  batteryBackupHours: number;
+
+  // Grid
+  gridConnected: boolean;
+  gridImportKw: number;
+  gridExportKw: number;
+
+  // Flows (kW) for 3D particle visualization
+  flowPvToLoadsKw: number;
+  flowPvToBatteryKw: number;
+  flowBatteryToLoadsKw: number;
+  flowGridToLoadsKw: number;
+  flowGridExportKw: number;
+
+  // Demand & Allocation
+  totalDemandKw: number;
+  forecastDemandKw: number;
+  totalServedKw: number;
+  totalUnservedKw: number;
+  p1DemandKw: number;
+  p1ServedKw: number;
+  p2DemandKw: number;
+  p2ServedKw: number;
+  p3DemandKw: number;
+  p3ServedKw: number;
+
+  // Electrical Network
+  transformerLoadingPct: number;
+  busVoltagesPu: {
+    B0_GRID: number;
+    B1_CRITICAL: number;
+    B2_COMMUNITY: number;
+    B3_RESIDENTIAL: number;
+  };
+  distributionLossesKw: number;
+  networkStatus: 'Nominal' | 'High Load' | 'Undervoltage' | 'Islanded' | 'Flood Isolation';
+
+  // Per-asset breakdown
+  allocations: AssetHourAllocation[];
+}
+
+export interface SimulationSummaryMetrics {
+  // Technical
+  totalDemandKwh: number;
+  solarGenerationKwh: number;
+  gridImportKwh: number;
+  gridExportKwh: number;
+  batteryThroughputKwh: number;
+  renewableSharePct: number;
+  energyNotSuppliedKwh: number;
+  criticalLoadServedPct: number;
+  maxVoltageDeviationPct: number;
+  distributionLossesKwh: number;
+  finalSocPct: number;
+
+  // Economic (Prototype assumptions clearly flagged)
+  capexUsd: number;
+  annualOpexUsd: number;
+  annualizedCostUsd: number;
+  lcoeUsdPerKwh: number;
+  gridTariffSavingsUsdPerYr: number;
+  estimatedPaybackYears: number | null;
+  batteryReplacementAssumption: string;
+
+  // Resilience
+  autonomousHours: number;
+  criticalServiceAvailabilityPct: number;
+  totalCommunityDemandServedPct: number;
+  recoveryTimeHours: number;
+
+  // Equity
+  householdAccessPct: number;
+  essentialServiceAccessPct: number;
+  jainsFairnessIndex: number; // 0 to 1
+  categoryShares: {
+    priority1Pct: number;
+    priority2Pct: number;
+    priority3Pct: number;
+  };
+}
+
+export interface SimulationResult {
+  engineLabel: string;
+  isPrototypeModel: boolean;
+  scenarioId: ScenarioId;
+  strategy: DispatchStrategy;
+  steps: HourlySimulationStep[];
+  summary: SimulationSummaryMetrics;
+}
+
+export interface ScenarioDefinition {
+  id: ScenarioId;
+  code: string;
+  name: string;
+  shortTitle: string;
+  summary: string;
+  hazardAssumption: string;
+  provenance: DataProvenance;
+  patchParams: Partial<SimulationParams>;
+}
+
+export interface StrategyComparisonRow {
+  strategy: DispatchStrategy;
+  label: string;
+  criticalServedPct: number;
+  householdAccessPct: number;
+  totalServedPct: number;
+  energyNotSuppliedKwh: number;
+  jainsFairnessIndex: number;
+  lcoeUsdPerKwh: number;
+  annualizedCostUsd: number;
+  renewableSharePct: number;
+}
+
+export type TaskStatus = 'Not started' | 'In progress' | 'Completed' | 'Needs validation';
+
+export interface ResearchTask {
+  id: string;
+  memberId: 'member_1' | 'member_2' | 'member_3';
+  title: string;
+  category: string;
+  status: TaskStatus;
+  notes: string;
+  datasetLink: string;
+  resultSummary: string;
+  updatedAt: string;
+}
+
+export interface ResearchMember {
+  id: 'member_1' | 'member_2' | 'member_3';
+  name: string;
+  role: string;
+  focus: string;
+}
+
+export interface AssumptionEntry {
+  id: string;
+  parameter: string;
+  value: string;
+  unit: string;
+  provenance: DataProvenance;
+  basis: string;
+  limitation: string;
+}
+
+export interface DataSourceEntry {
+  id: string;
+  dataset: string;
+  domain: string;
+  provenance: DataProvenance;
+  citationOrOrigin: string;
+  spatialOrTemporalResolution: string;
+  validationStatus: string;
+}
+
+export interface ImportedGeoFeature {
+  id: string;
+  name: string;
+  featureType: 'building' | 'road' | 'boundary' | 'infrastructure';
+  layerClass: SpatialLayerClass;
+  polygonCoords: [number, number][]; // local X, Z meters
+  heightM: number;
+  properties: Record<string, string | number | boolean>;
+}
+
+export type AppView =
+  | 'twin_3d'
+  | 'gis_map'
+  | 'network'
+  | 'scenarios'
+  | 'ai_optimization'
+  | 'analytics'
+  | 'team_progress'
+  | 'scientific_register';
