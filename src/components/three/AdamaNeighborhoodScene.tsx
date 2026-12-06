@@ -23,6 +23,12 @@ import { AdamaEnvironment } from './AdamaEnvironment';
 import { Asset3DModel, LAYER_CLASS_COLORS } from './AdamaStructures';
 import { OverheadDistributionNetwork } from './ElectricalEquipment';
 import {
+  ConventionalCityGridModel,
+  EthiopianUrbanDistricts,
+  PointOfCommonCouplingModel,
+} from './EthiopianUrbanDistricts';
+import { PCC_INTERTIE_SPEC } from '../../engine/urbanCityLayout';
+import {
   CommunicationNetworkOverlay,
   EnergyFlowParticles,
   FLOW_COLORS,
@@ -61,6 +67,9 @@ export type CameraModeId =
   | 'overview'
   | 'topdown'
   | 'street'
+  | 'apartments'
+  | 'real_estate'
+  | 'pcc'
   | 'transmission'
   | 'substation'
   | 'pole_tx'
@@ -73,10 +82,13 @@ const CAMERA_MODES: Record<
   CameraModeId,
   { pos: [number, number, number]; target: [number, number, number]; label: string }
 > = {
-  aerial: { pos: [-135, 92, 165], target: [-6, 2, -6], label: 'Wide Aerial' },
-  overview: { pos: [130, 118, 175], target: [-10, 2, -6], label: 'High Overview' },
-  topdown: { pos: [-12, 305, 14], target: [-12, 0, -4], label: 'Top-Down Plan' },
+  aerial: { pos: [-158, 122, 206], target: [-6, 2, -6], label: 'Wide Aerial' },
+  overview: { pos: [165, 134, 210], target: [-6, 2, -4], label: 'High Overview' },
+  topdown: { pos: [-8, 365, 14], target: [-8, 0, -4], label: 'Top-Down Plan' },
   street: { pos: [-2.4, 2.0, 34], target: [-2.4, 3.2, -16], label: 'Street Walk' },
+  apartments: { pos: [10, 44, -76], target: [10, 9, -138], label: 'Apartments' },
+  real_estate: { pos: [54, 36, 82], target: [62, 4, 132], label: 'Real Estate' },
+  pcc: { pos: [-74, 15, 58], target: [-87.5, 4.5, 44], label: 'PCC Intertie' },
   transmission: { pos: [-62, 34, 48], target: [-112, 14, -36], label: 'TX Corridor' },
   substation: { pos: [-78, 22, 74], target: [-112, 4.5, 44], label: 'Substation' },
   pole_tx: { pos: [2.5, 7.6, 21.5], target: [10, 5.2, 10], label: 'Pole Tx T2' },
@@ -207,7 +219,7 @@ const SceneEnvironmentAndRig: React.FC<{
     desiredTargetRef.current.set(...preset.target);
     if (
       controlsRef.current &&
-      (isSoftwareGl || cameraMode === 'street' || cameraMode === 'ai_control' || cameraMode === 'pole_tx')
+      (isSoftwareGl || cameraMode === 'street' || cameraMode === 'ai_control' || cameraMode === 'pole_tx' || cameraMode === 'pcc')
     ) {
       camera.position.copy(desiredPosRef.current);
       controlsRef.current.target.copy(desiredTargetRef.current);
@@ -504,6 +516,12 @@ export const AdamaNeighborhoodScene: React.FC<AdamaNeighborhoodSceneProps> = ({
       onSelectAsset('tx_pole_b2_community');
     } else if (id === 'renewables') {
       onSelectAsset('wind_turbine_north');
+    } else if (id === 'pcc') {
+      onSelectAsset(PCC_INTERTIE_SPEC.id);
+    } else if (id === 'apartments') {
+      onSelectAsset('apt_g6_adama_plaza');
+    } else if (id === 'real_estate') {
+      onSelectAsset('re_duplex_row_1');
     }
   };
 
@@ -570,12 +588,41 @@ export const AdamaNeighborhoodScene: React.FC<AdamaNeighborhoodSceneProps> = ({
               importedFeatures={importedFeatures}
               showActualGisLayer={showActualGisLayer}
               isNight={isNight}
+              gridOnline={step.gridConnected}
               streetLightsPowered={step.totalServedKw > 10}
               isPlaying={isPlaying}
               speedMult={speedMult}
               undergroundView={undergroundView}
               showBuildings={showBuildings}
               showTerrain={showTerrain}
+            />
+
+            <EthiopianUrbanDistricts
+              selectedId={selectedAssetId}
+              onSelect={(id) => {
+                if (!measureMode) onSelectAsset(id);
+              }}
+              gridOnline={step.gridConnected}
+              isNight={isNight}
+              visible={showBuildings && !undergroundView}
+            />
+
+            <ConventionalCityGridModel
+              selectedId={selectedAssetId}
+              onSelect={(id) => {
+                if (!measureMode) onSelectAsset(id);
+              }}
+              gridOnline={step.gridConnected}
+              visible={!undergroundView}
+            />
+
+            <PointOfCommonCouplingModel
+              selected={selectedAssetId === PCC_INTERTIE_SPEC.id}
+              gridOnline={step.gridConnected}
+              onSelect={(id) => {
+                if (!measureMode) onSelectAsset(id);
+              }}
+              visible={!undergroundView}
             />
 
             <OverheadDistributionNetwork
@@ -794,9 +841,9 @@ export const AdamaNeighborhoodScene: React.FC<AdamaNeighborhoodSceneProps> = ({
       )}
 
       {/* Bottom-Right Compact Legend */}
-      <div className="hidden lg:flex absolute bottom-3 right-3 z-10 flex-col gap-1.5 bg-[#0B0F17]/95 border border-slate-800 rounded-md px-3 py-2 text-[11px] text-slate-300 max-w-[345px]">
+      <div className="hidden lg:flex absolute bottom-3 right-3 z-10 flex-col gap-1.5 bg-[#0B0F17]/95 border border-slate-800 rounded-md px-3 py-2 text-[11px] text-slate-300 max-w-[355px]">
         <div className="font-semibold text-slate-200 text-[11px] tracking-tight">
-          Physical Distribution & Telemetry
+          Conventional City Grid vs. Microgrid + PCC
         </div>
         <div className="grid grid-cols-2 gap-x-3 gap-y-1">
           <div className="flex items-center gap-1.5">
@@ -805,7 +852,7 @@ export const AdamaNeighborhoodScene: React.FC<AdamaNeighborhoodSceneProps> = ({
           </div>
           <div className="flex items-center gap-1.5">
             <span className="w-2.5 h-1 rounded-sm shrink-0 bg-[#272E38] border border-slate-500" />
-            <span className="whitespace-nowrap">0.4 kV 4-Wire + Drop</span>
+            <span className="whitespace-nowrap">0.4 kV Conventional LV</span>
           </div>
           <div className="flex items-center gap-1.5">
             <span className="w-2.5 h-1 rounded-sm shrink-0" style={{ backgroundColor: FLOW_COLORS.pvToLoads }} />
@@ -820,8 +867,8 @@ export const AdamaNeighborhoodScene: React.FC<AdamaNeighborhoodSceneProps> = ({
             <span className="truncate">BESS Discharge</span>
           </div>
           <div className="flex items-center gap-1.5">
-            <span className="w-2.5 h-1 rounded-sm shrink-0" style={{ backgroundColor: FLOW_COLORS.gridToLoads }} />
-            <span className="truncate">Grid Import</span>
+            <span className="w-2.5 h-1 rounded-sm shrink-0 bg-emerald-400" />
+            <span className="truncate">PCC Utility ↔ Microgrid</span>
           </div>
         </div>
         <div className="border-t border-slate-800 pt-1.5 mt-0.5 grid grid-cols-2 gap-x-2 gap-y-1 text-[10px] text-slate-400">
@@ -838,8 +885,8 @@ export const AdamaNeighborhoodScene: React.FC<AdamaNeighborhoodSceneProps> = ({
       </div>
 
       {/* Bottom-Left Synthetic Geography Reminder */}
-      <div className="absolute bottom-3 left-3 z-10 px-2.5 py-1 rounded bg-[#0B0F17]/90 border border-slate-800 text-[10px] text-slate-400 lg:max-w-[calc(100%-370px)] truncate">
-        Adama synthetic research model · Click any pole, conductor span, transformer, building or control station to inspect
+      <div className="absolute bottom-3 left-3 z-10 px-2.5 py-1 rounded bg-[#0B0F17]/90 border border-slate-800 text-[10px] text-slate-400 lg:max-w-[calc(100%-380px)] truncate">
+        Adama Urban Neighborhood · Conventional City Grid (Zones A–D) coupled via PCC to Proposed Community Microgrid (Zone E)
       </div>
     </div>
   );

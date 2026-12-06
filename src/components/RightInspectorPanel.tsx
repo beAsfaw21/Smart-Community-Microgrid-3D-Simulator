@@ -23,6 +23,12 @@ import {
   computeDistributionItemTelemetry,
 } from '../engine/distributionNetwork';
 import { computeSensorTelemetry } from '../engine/sensorTelemetry';
+import {
+  CONVENTIONAL_TRANSFORMERS,
+  PCC_INTERTIE_SPEC,
+  URBAN_BUILDINGS,
+  computeUrbanElementTelemetry,
+} from '../engine/urbanCityLayout';
 
 interface RightInspectorPanelProps {
   assets: MicrogridAsset[];
@@ -57,9 +63,12 @@ export const RightInspectorPanel: React.FC<RightInspectorPanelProps> = ({
     params,
     assets
   );
+  const urbanTelemetry = !distributionTelemetry
+    ? computeUrbanElementTelemetry(selectedAssetId, currentStep)
+    : null;
 
   const selectedAsset = assets.find((a) => a.id === selectedAssetId) ?? assets[0];
-  const allocation = !distributionTelemetry
+  const allocation = !distributionTelemetry && !urbanTelemetry
     ? currentStep.allocations.find((a) => a.assetId === selectedAsset.id)
     : undefined;
 
@@ -179,6 +188,19 @@ export const RightInspectorPanel: React.FC<RightInspectorPanelProps> = ({
                         </option>
                       ))}
                   </optgroup>
+                  <optgroup label="Point of Common Coupling & Conventional City Grid">
+                    <option value={PCC_INTERTIE_SPEC.id}>{PCC_INTERTIE_SPEC.name}</option>
+                    {CONVENTIONAL_TRANSFORMERS.map((tx) => (
+                      <option key={tx.id} value={tx.id}>
+                        {tx.name}
+                      </option>
+                    ))}
+                    {URBAN_BUILDINGS.slice(0, 14).map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name}
+                      </option>
+                    ))}
+                  </optgroup>
                   <optgroup label="Feeder Spans & Service Drops">
                     {distributionGraph.segments.map((s) => (
                       <option key={s.id} value={s.id}>
@@ -189,7 +211,60 @@ export const RightInspectorPanel: React.FC<RightInspectorPanelProps> = ({
                 </select>
               </div>
 
-              {distributionTelemetry ? (
+              {urbanTelemetry ? (
+                <div className="border-t border-slate-800 pt-3 space-y-3">
+                  <div className="space-y-1.5">
+                    <h3 className="text-sm font-semibold text-slate-100 leading-snug">
+                      {urbanTelemetry.name}
+                    </h3>
+                    <div
+                      className={`text-[11px] font-medium rounded px-2 py-1 border ${
+                        urbanTelemetry.gridDomain === 'Point of Common Coupling (PCC)'
+                          ? currentStep.gridConnected
+                            ? 'text-emerald-200 bg-emerald-950/40 border-emerald-800/50'
+                            : 'text-amber-200 bg-amber-950/40 border-amber-800/50'
+                          : urbanTelemetry.isEnergized
+                          ? 'text-slate-200 bg-slate-800/70 border-slate-700'
+                          : 'text-rose-200 bg-rose-950/40 border-rose-800/50'
+                      }`}
+                    >
+                      {urbanTelemetry.badge}
+                    </div>
+                    <div className="text-[11px] text-slate-400 flex flex-wrap items-center gap-1.5">
+                      <span>{urbanTelemetry.gridDomain}</span>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-mono-tabular text-cyan-300">{urbanTelemetry.feederId}</span>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-2">
+                    <MetricCell
+                      label="Operating State"
+                      value={urbanTelemetry.statusLabel}
+                      accent={
+                        urbanTelemetry.gridDomain === 'Point of Common Coupling (PCC)'
+                          ? currentStep.gridConnected
+                            ? 'text-emerald-400'
+                            : 'text-amber-300'
+                          : urbanTelemetry.isEnergized
+                          ? 'text-slate-200'
+                          : 'text-rose-400'
+                      }
+                    />
+                    <MetricCell label="Nominal Voltage" value={urbanTelemetry.voltageLabel} />
+                  </div>
+
+                  <div className="bg-[#07090E] border border-slate-800 rounded p-2.5 space-y-1 text-[11px] text-slate-300">
+                    {urbanTelemetry.details.map((line, i) => (
+                      <div key={i}>{line}</div>
+                    ))}
+                  </div>
+
+                  <p className="text-[11px] text-slate-400 leading-relaxed">
+                    {urbanTelemetry.description}
+                  </p>
+                </div>
+              ) : distributionTelemetry ? (
                 <div className="border-t border-slate-800 pt-3 space-y-3">
                   <div className="space-y-1.5">
                     <h3 className="text-sm font-semibold text-slate-100 leading-snug">

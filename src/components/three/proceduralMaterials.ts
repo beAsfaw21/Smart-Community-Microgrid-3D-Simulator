@@ -667,3 +667,82 @@ export function drawScadaWallCanvas(
     220
   );
 }
+
+export function getPaverBlockMaterial(repeatX = 4, repeatY = 3): THREE.MeshStandardMaterial {
+  return cachedMaterial(`paver_block_${repeatX}_${repeatY}`, () => {
+    const map = cachedTexture(`paver_block_map_${repeatX}_${repeatY}`, () => {
+      const [c, ctx] = makeCanvas(256, 256);
+      ctx.fillStyle = '#78716C';
+      ctx.fillRect(0, 0, 256, 256);
+      const rows = 16;
+      const cols = 12;
+      const h = 256 / rows;
+      const w = 256 / cols;
+      for (let r = 0; r < rows; r++) {
+        const off = (r % 2) * (w * 0.5);
+        for (let col = -1; col <= cols; col++) {
+          const shade = Math.floor(116 + hash2d(col * 5 + r, r * 11) * 34);
+          const warm = r % 3 === 0 ? 12 : 0;
+          ctx.fillStyle = `rgb(${shade + warm},${shade + 2},${shade - 6})`;
+          ctx.fillRect(col * w + off + 1.5, r * h + 1.5, w - 3, h - 3);
+        }
+      }
+      return configureTexture(c, true, repeatX, repeatY);
+    });
+    return new THREE.MeshStandardMaterial({
+      map,
+      roughness: 0.9,
+      metalness: 0.03,
+    });
+  });
+}
+
+export function getCompoundLawnMaterial(): THREE.MeshStandardMaterial {
+  return cachedMaterial('compound_lawn_v1', () => {
+    const map = cachedTexture('compound_lawn_map_v1', () => {
+      const [c, ctx] = makeCanvas(256, 256);
+      ctx.fillStyle = '#4F6E39';
+      ctx.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 3200; i++) {
+        const x = Math.floor(hash2d(i, 81) * 256);
+        const y = Math.floor(hash2d(i, 82) * 256);
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(101,140,62,0.32)' : 'rgba(58,84,42,0.32)';
+        ctx.fillRect(x, y, 2, 3);
+      }
+      return configureTexture(c, true, 3, 3);
+    });
+    return new THREE.MeshStandardMaterial({
+      map,
+      roughness: 0.92,
+      metalness: 0.01,
+    });
+  });
+}
+
+export function getConcreteTrimMaterial(): THREE.MeshStandardMaterial {
+  return cachedMaterial('concrete_trim_v1', () => {
+    return new THREE.MeshStandardMaterial({
+      color: '#B6BECA',
+      roughness: 0.82,
+      metalness: 0.04,
+    });
+  });
+}
+
+export function getShopSignTexture(text: string, bgHex = '#1E293B', fgHex = '#F8FAFC'): THREE.CanvasTexture {
+  return cachedTexture(`shop_sign_${text}_${bgHex}_${fgHex}`, () => {
+    const [c, ctx] = makeCanvas(512, 96);
+    ctx.fillStyle = bgHex;
+    ctx.fillRect(0, 0, 512, 96);
+    ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(4, 4, 504, 88);
+    ctx.fillStyle = fgHex;
+    ctx.font = 'bold 24px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text.slice(0, 34), 256, 48);
+    return configureTexture(c, true, 1, 1);
+  });
+}
+

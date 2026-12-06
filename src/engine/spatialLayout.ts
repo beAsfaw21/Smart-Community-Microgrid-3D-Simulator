@@ -11,9 +11,9 @@ export interface SiteDimensions {
 }
 
 export const SITE_DIMENSIONS: SiteDimensions = {
-  activeWidthM: 320,
-  activeDepthM: 260,
-  terrainSpanM: 720,
+  activeWidthM: 400,
+  activeDepthM: 340,
+  terrainSpanM: 760,
   hvCorridorCenterX: -112,
   hvRowHalfWidthM: 21,
   drainageChannelX: 106,
@@ -36,7 +36,7 @@ export const SITE_ROADS: RoadSegmentSpec[] = [
     name: 'Main East-West Arterial Avenue',
     x: 0,
     z: 0,
-    width: 330,
+    width: 396,
     length: 10,
     surface: 'asphalt',
     hasSidewalks: true,
@@ -45,9 +45,9 @@ export const SITE_ROADS: RoadSegmentSpec[] = [
     id: 'road_main_ns',
     name: 'Main North-South Collector Boulevard',
     x: 0,
-    z: 0,
+    z: -3.5,
     width: 9,
-    length: 250,
+    length: 309,
     surface: 'asphalt',
     hasSidewalks: true,
   },
@@ -100,6 +100,107 @@ export const SITE_ROADS: RoadSegmentSpec[] = [
     length: 230,
     surface: 'drainage',
     hasSidewalks: false,
+  },
+  // Connected Urban Arterial Ring & District Collector Streets
+  {
+    id: 'road_urban_north_ring',
+    name: 'North Urban Apartment & Civic Ring Road',
+    x: 18,
+    z: -112,
+    width: 344,
+    length: 8,
+    surface: 'asphalt',
+    hasSidewalks: true,
+  },
+  {
+    id: 'road_urban_south_ring',
+    name: 'South Urban Estate & Gateway Boulevard',
+    x: 18,
+    z: 104,
+    width: 344,
+    length: 8,
+    surface: 'asphalt',
+    hasSidewalks: true,
+  },
+  {
+    id: 'road_urban_west_collector',
+    name: 'West Urban Commercial Collector',
+    x: -146,
+    z: -3.5,
+    width: 8,
+    length: 309,
+    surface: 'asphalt',
+    hasSidewalks: true,
+  },
+  {
+    id: 'road_urban_east_collector',
+    name: 'East Urban Kebele Collector Avenue',
+    x: 124,
+    z: -3.5,
+    width: 8,
+    length: 309,
+    surface: 'asphalt',
+    hasSidewalks: true,
+  },
+  {
+    id: 'road_west_sub_north',
+    name: 'West Residential Cobblestone Lane North',
+    x: -170,
+    z: -56,
+    width: 42,
+    length: 6,
+    surface: 'cobblestone',
+    hasSidewalks: false,
+  },
+  {
+    id: 'road_west_sub_south',
+    name: 'West Residential Cobblestone Lane South',
+    x: -170,
+    z: 56,
+    width: 42,
+    length: 6,
+    surface: 'cobblestone',
+    hasSidewalks: false,
+  },
+  {
+    id: 'road_east_estate_lane',
+    name: 'East Sunrise Real-Estate Access Street',
+    x: 158,
+    z: 54,
+    width: 62,
+    length: 6.5,
+    surface: 'cobblestone',
+    hasSidewalks: true,
+  },
+  {
+    id: 'road_east_north_lane',
+    name: 'Northeast Ordinary Kebele Access Lane',
+    x: 158,
+    z: -56,
+    width: 62,
+    length: 6,
+    surface: 'laterite',
+    hasSidewalks: false,
+  },
+  {
+    id: 'road_north_apt_lane',
+    name: 'North Perimeter Apartment Access Street',
+    x: -10,
+    z: -156,
+    width: 364,
+    length: 6.5,
+    surface: 'cobblestone',
+    hasSidewalks: true,
+  },
+  {
+    id: 'road_south_estate_lane',
+    name: 'South Perimeter Real-Estate Street',
+    x: -10,
+    z: 149,
+    width: 364,
+    length: 6.5,
+    surface: 'cobblestone',
+    hasSidewalks: true,
   },
 ];
 
@@ -294,23 +395,23 @@ export function generateCatenaryPoints(
 }
 
 /**
- * Terrain elevation model: flat graded urban/substation basin inside |x| <= 148, |z| <= 118,
- * smoothly transitioning into undulating Ethiopian Rift-Valley foothills outside the active corridor.
+ * Terrain elevation model: flat graded urban/substation basin inside |x| <= 198, |z| <= 168,
+ * smoothly transitioning into undulating Ethiopian Rift-Valley foothills outside the active urban perimeter.
  */
 export function terrainHeightAt(x: number, z: number): number {
-  const dx = Math.max(0, Math.abs(x) - 148);
-  const dz = Math.max(0, Math.abs(z) - 118);
+  const dx = Math.max(0, Math.abs(x) - 198);
+  const dz = Math.max(0, Math.abs(z) - 168);
   const dist = Math.hypot(dx, dz);
   if (dist <= 0) {
-    // Gentle east-side drainage depression east of x = 98
-    return x > 98 && x < 114 ? -0.15 : 0;
+    // Gentle east-side drainage depression along channel X in (98..114)
+    return x > 98 && x < 114 && Math.abs(z) <= 122 ? -0.15 : 0;
   }
-  const slope = Math.min(1, dist / 145);
+  const slope = Math.min(1, dist / 115);
   const ridge =
-    Math.sin(x * 0.025 + 0.7) * Math.cos(z * 0.022 - 0.3) * 6.5 +
-    Math.sin((x + z) * 0.015) * 4.2;
-  const northLift = z < -120 ? Math.min(20, (-z - 120) * 0.14) : 0;
-  return Math.max(-0.3, slope * slope * 22 + ridge * slope + northLift * slope);
+    Math.sin(x * 0.025 + 0.7) * Math.cos(z * 0.022 - 0.3) * 5.8 +
+    Math.sin((x + z) * 0.015) * 3.8;
+  const northLift = z < -170 ? Math.min(20, (-z - 170) * 0.16) : 0;
+  return Math.max(-0.3, slope * slope * 22 + Math.max(0, ridge) * slope + northLift * slope);
 }
 
 export interface SpatialValidationIssue {
