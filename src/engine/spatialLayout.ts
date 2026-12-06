@@ -1,4 +1,5 @@
 import { MicrogridAsset } from '../types/microgrid';
+import { buildDistributionNetwork } from './distributionNetwork';
 
 export interface SiteDimensions {
   activeWidthM: number;
@@ -187,49 +188,6 @@ export interface PoleSpec {
   hasSwitch?: boolean;
 }
 
-/**
- * 11 kV Medium-Voltage poles routed strictly along designated road shoulders/verges (never inside asphalt or building footprints).
- */
-export const MV_POLE_SPECS: PoleSpec[] = [
-  { id: 'mv_p1', position: [-94, 0, 44], voltageClass: 'MV', rotationY: Math.PI / 2 },
-  { id: 'mv_p2', position: [-75, 0, 44], voltageClass: 'MV', isAngleStay: true, hasSwitch: true },
-  { id: 'mv_p3', position: [-75, 0, 18], voltageClass: 'MV', rotationY: Math.PI / 2 },
-  { id: 'mv_p4', position: [-75, 0, 7.8], voltageClass: 'MV', isAngleStay: true },
-  { id: 'mv_p5', position: [-50, 0, 7.8], voltageClass: 'MV' },
-  { id: 'mv_p6', position: [-24, 0, 7.8], voltageClass: 'MV', hasSwitch: true },
-  { id: 'mv_p7', position: [-7.5, 0, 7.8], voltageClass: 'MV', isAngleStay: true },
-  { id: 'mv_p8', position: [32, 0, 7.8], voltageClass: 'MV' },
-  { id: 'mv_p9', position: [56, 0, 7.8], voltageClass: 'MV', isAngleStay: true },
-  { id: 'mv_p10', position: [67.5, 0, -7.5], voltageClass: 'MV', rotationY: Math.PI / 2 },
-  // Spur along West Road verge north to Control Station & Emergency Shelter
-  { id: 'mv_p11', position: [-7.5, 0, -14], voltageClass: 'MV', rotationY: Math.PI / 2 },
-  { id: 'mv_p12', position: [-14, 0, -16], voltageClass: 'MV' },
-];
-
-/**
- * 0.4 kV Low-Voltage wooden/ABC poles placed along street verges to make clean orthogonal service drops to each building.
- */
-export const LV_POLE_SPECS: PoleSpec[] = [
-  { id: 'lv_p1', position: [-65, 0, 38], voltageClass: 'LV' },
-  { id: 'lv_p2', position: [-55, 0, 24], voltageClass: 'LV' },
-  { id: 'lv_p3', position: [-32, 0, 54], voltageClass: 'LV' },
-  { id: 'lv_p4', position: [-40, 0, 60], voltageClass: 'LV' },
-  { id: 'lv_p5', position: [-22, 0, -42], voltageClass: 'LV' },
-  { id: 'lv_p6', position: [-48, 0, -42], voltageClass: 'LV' },
-  { id: 'lv_p7', position: [-22, 0, -64], voltageClass: 'LV' },
-  { id: 'lv_p8', position: [10, 0, -24], voltageClass: 'LV' },
-  { id: 'lv_p8b', position: [7.5, 0, 14], voltageClass: 'LV' },
-  { id: 'lv_p8c', position: [7.5, 0, 54], voltageClass: 'LV' },
-  { id: 'lv_p9', position: [28, 0, 10], voltageClass: 'LV' },
-  { id: 'lv_p10', position: [24, 0, 54], voltageClass: 'LV' },
-  { id: 'lv_p11', position: [56, 0, 54], voltageClass: 'LV' },
-  { id: 'lv_p12', position: [68, 0, 54], voltageClass: 'LV' },
-  { id: 'lv_p13', position: [68, 0, 24], voltageClass: 'LV' },
-  { id: 'lv_p14', position: [68, 0, -24], voltageClass: 'LV' },
-  { id: 'lv_p15', position: [68, 0, -56], voltageClass: 'LV' },
-  { id: 'lv_p16', position: [68, 0, -82], voltageClass: 'LV' },
-];
-
 export interface RoutedFeederSpan {
   id: string;
   voltageClass: 'MV' | 'LV';
@@ -239,258 +197,23 @@ export interface RoutedFeederSpan {
   sagM: number;
 }
 
-/**
- * Pole-following orthogonal distribution circuits matching the exact electrical topology.
- * Every span connects substation -> transformer -> pole route -> building service weatherhead.
- */
-export const ROUTED_FEEDER_SPANS: RoutedFeederSpan[] = [
-  // 11 kV Medium-Voltage Feeders
-  {
-    id: 'mv_sub_t1',
-    voltageClass: 'MV',
-    fromAssetId: 'substation_eeu',
-    toAssetId: 'tx_main_11_04',
-    waypoints: [
-      [-101.4, 6.1, 44],
-      [-94, 8.2, 44],
-      [-80, 3.6, 38],
-    ],
-    sagM: 0.35,
-  },
-  {
-    id: 'mv_sub_t2',
-    voltageClass: 'MV',
-    fromAssetId: 'substation_eeu',
-    toAssetId: 'tx_pole_b2_community',
-    waypoints: [
-      [-101.4, 6.1, 44],
-      [-94, 8.2, 44],
-      [-75, 8.2, 44],
-      [-75, 8.2, 18],
-      [-75, 8.2, 7.8],
-      [-50, 8.2, 7.8],
-      [-24, 8.2, 7.8],
-      [-7.5, 8.2, 7.8],
-      [10, 6.5, 10],
-    ],
-    sagM: 0.45,
-  },
-  {
-    id: 'mv_t2_t3',
-    voltageClass: 'MV',
-    fromAssetId: 'substation_eeu',
-    toAssetId: 'tx_pole_b3_east',
-    waypoints: [
-      [10, 6.5, 10],
-      [32, 8.2, 7.8],
-      [56, 8.2, 7.8],
-      [67.5, 8.2, -7.5],
-      [68, 6.5, -10],
-    ],
-    sagM: 0.45,
-  },
+const _defaultRadialDistributionGraph = buildDistributionNetwork('radial');
 
-  // 0.4 kV Low-Voltage & Microgrid Source Connections
-  {
-    id: 'lv_t1_ctrl',
-    voltageClass: 'LV',
-    fromAssetId: 'tx_main_11_04',
-    toAssetId: 'control_centre',
-    waypoints: [
-      [-80, 3.1, 38],
-      [-75, 8.2, 44],
-      [-75, 8.2, 18],
-      [-75, 8.2, 7.8],
-      [-24, 8.2, 7.8],
-      [-7.5, 8.2, 7.8],
-      [-7.5, 8.2, -14],
-      [-14, 8.2, -16],
-      [-22, 4.4, -22],
-    ],
-    sagM: 0.3,
-  },
-  {
-    id: 'lv_pv_bess',
-    voltageClass: 'LV',
-    fromAssetId: 'solar_pv_park',
-    toAssetId: 'bess_container',
-    waypoints: [
-      [-40, 2.2, 62],
-      [-40, 5.8, 60],
-      [-32, 5.8, 54],
-      [-55, 5.8, 24],
-      [-44, 3.2, 24],
-    ],
-    sagM: 0.28,
-  },
-  {
-    id: 'lv_bess_ctrl',
-    voltageClass: 'LV',
-    fromAssetId: 'bess_container',
-    toAssetId: 'control_centre',
-    waypoints: [
-      [-44, 3.2, 24],
-      [-55, 5.8, 24],
-      [-24, 5.8, 7.8],
-      [-7.5, 5.8, -14],
-      [-22, 4.4, -22],
-    ],
-    sagM: 0.28,
-  },
-  {
-    id: 'lv_wind_ctrl',
-    voltageClass: 'LV',
-    fromAssetId: 'wind_turbine_north',
-    toAssetId: 'control_centre',
-    waypoints: [
-      [86, 2.4, -92],
-      [68, 5.8, -82],
-      [68, 5.8, -56],
-      [68, 5.8, -24],
-      [67.5, 5.8, -7.5],
-      [56, 5.8, 7.8],
-      [32, 5.8, 7.8],
-      [10, 5.8, 10],
-      [-7.5, 5.8, 7.8],
-      [-7.5, 5.8, -14],
-      [-22, 4.4, -22],
-    ],
-    sagM: 0.32,
-  },
-  {
-    id: 'lv_ctrl_health',
-    voltageClass: 'LV',
-    fromAssetId: 'control_centre',
-    toAssetId: 'bldg_health_centre',
-    waypoints: [
-      [-22, 4.4, -22],
-      [-7.5, 5.8, -14],
-      [10, 5.8, -24],
-      [26, 4.2, -24],
-    ],
-    sagM: 0.25,
-  },
-  {
-    id: 'lv_ctrl_shelter',
-    voltageClass: 'LV',
-    fromAssetId: 'control_centre',
-    toAssetId: 'bldg_emergency_shelter',
-    waypoints: [
-      [-22, 4.4, -22],
-      [-22, 5.8, -42],
-      [-48, 5.8, -42],
-      [-48, 3.8, -24],
-    ],
-    sagM: 0.25,
-  },
-  {
-    id: 'lv_ctrl_resN',
-    voltageClass: 'LV',
-    fromAssetId: 'control_centre',
-    toAssetId: 'bldg_res_north',
-    waypoints: [
-      [-22, 4.4, -22],
-      [-22, 5.8, -42],
-      [-22, 5.8, -64],
-      [-28, 4.0, -76],
-    ],
-    sagM: 0.25,
-  },
-  {
-    id: 'lv_ctrl_t2',
-    voltageClass: 'LV',
-    fromAssetId: 'control_centre',
-    toAssetId: 'tx_pole_b2_community',
-    waypoints: [
-      [-22, 4.4, -22],
-      [-7.5, 5.8, -14],
-      [-7.5, 5.8, 7.8],
-      [10, 4.8, 10],
-    ],
-    sagM: 0.25,
-  },
-  {
-    id: 'lv_t2_comm',
-    voltageClass: 'LV',
-    fromAssetId: 'tx_pole_b2_community',
-    toAssetId: 'bldg_community_centre',
-    waypoints: [
-      [10, 4.8, 10],
-      [28, 5.8, 10],
-      [28, 3.8, 24],
-    ],
-    sagM: 0.25,
-  },
-  {
-    id: 'lv_t2_resS',
-    voltageClass: 'LV',
-    fromAssetId: 'tx_pole_b2_community',
-    toAssetId: 'bldg_res_south',
-    waypoints: [
-      [10, 4.8, 10],
-      [7.5, 5.8, 14],
-      [7.5, 5.8, 54],
-      [24, 5.8, 54],
-      [24, 4.0, 74],
-    ],
-    sagM: 0.28,
-  },
-  {
-    id: 'lv_t2_school',
-    voltageClass: 'LV',
-    fromAssetId: 'tx_pole_b2_community',
-    toAssetId: 'bldg_school',
-    waypoints: [
-      [10, 4.8, 10],
-      [7.5, 5.8, 14],
-      [7.5, 5.8, 54],
-      [24, 5.8, 54],
-      [56, 5.8, 54],
-      [68, 5.8, 54],
-      [82, 3.8, 74],
-    ],
-    sagM: 0.28,
-  },
-  {
-    id: 'lv_t2_mkt',
-    voltageClass: 'LV',
-    fromAssetId: 'tx_pole_b2_community',
-    toAssetId: 'bldg_marketplace',
-    waypoints: [
-      [10, 4.8, 10],
-      [32, 5.8, 7.8],
-      [56, 5.8, 7.8],
-      [68, 5.8, 24],
-      [82, 4.0, 24],
-    ],
-    sagM: 0.28,
-  },
-  {
-    id: 'lv_t3_resE',
-    voltageClass: 'LV',
-    fromAssetId: 'tx_pole_b3_east',
-    toAssetId: 'bldg_res_east',
-    waypoints: [
-      [68, 4.8, -10],
-      [68, 5.8, -24],
-      [82, 4.0, -24],
-    ],
-    sagM: 0.25,
-  },
-  {
-    id: 'lv_t3_water',
-    voltageClass: 'LV',
-    fromAssetId: 'tx_pole_b3_east',
-    toAssetId: 'bldg_water_pump',
-    waypoints: [
-      [68, 4.8, -10],
-      [68, 5.8, -24],
-      [68, 5.8, -56],
-      [82, 3.8, -64],
-    ],
-    sagM: 0.28,
-  },
-];
+/**
+ * 11 kV Medium-Voltage poles routed strictly along designated road shoulders/verges (never inside asphalt or building footprints).
+ */
+export const MV_POLE_SPECS: PoleSpec[] = _defaultRadialDistributionGraph.mvPoleSpecs;
+
+/**
+ * 0.4 kV Low-Voltage wooden/concrete poles placed along street verges for clean orthogonal service drops.
+ */
+export const LV_POLE_SPECS: PoleSpec[] = _defaultRadialDistributionGraph.lvPoleSpecs;
+
+/**
+ * Pole-following orthogonal distribution circuits generated from the single distribution network graph.
+ */
+export const ROUTED_FEEDER_SPANS: RoutedFeederSpan[] =
+  _defaultRadialDistributionGraph.routedFeederSpans;
 
 export const UNDERGROUND_CABLE_TRENCHES: { id: string; points: [number, number, number][]; color: string }[] = [
   {

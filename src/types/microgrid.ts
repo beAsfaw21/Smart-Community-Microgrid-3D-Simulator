@@ -151,6 +151,7 @@ export interface SimulationParams {
   emergencySurgeActive: boolean;
   outageStartHour: number;
   outageDurationHours: number;
+  distributionTopology?: 'radial' | 'ring';
 }
 
 export interface AssetHourAllocation {

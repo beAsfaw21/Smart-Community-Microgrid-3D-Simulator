@@ -18,6 +18,10 @@ import {
   computeTransmissionTelemetry,
   getConnectedAssetIds,
 } from '../engine/networkTopology';
+import {
+  buildDistributionNetwork,
+  computeDistributionItemTelemetry,
+} from '../engine/distributionNetwork';
 import { computeSensorTelemetry } from '../engine/sensorTelemetry';
 
 interface RightInspectorPanelProps {
@@ -45,8 +49,19 @@ export const RightInspectorPanel: React.FC<RightInspectorPanelProps> = ({
 }) => {
   const [tab, setTab] = useState<'component' | 'parameters'>('component');
 
+  const distributionGraph = buildDistributionNetwork(params.distributionTopology ?? 'radial');
+  const distributionTelemetry = computeDistributionItemTelemetry(
+    selectedAssetId,
+    distributionGraph,
+    currentStep,
+    params,
+    assets
+  );
+
   const selectedAsset = assets.find((a) => a.id === selectedAssetId) ?? assets[0];
-  const allocation = currentStep.allocations.find((a) => a.assetId === selectedAsset.id);
+  const allocation = !distributionTelemetry
+    ? currentStep.allocations.find((a) => a.assetId === selectedAsset.id)
+    : undefined;
 
   const pvDailyEnergyKwh = allSteps.slice(0, 24).reduce((s, st) => s + st.pvGenerationKw, 0);
   const pvHistoryData = allSteps.slice(0, 24).map((st) => ({
@@ -62,19 +77,20 @@ export const RightInspectorPanel: React.FC<RightInspectorPanelProps> = ({
 
   const usableBessKwh = params.batteryCapacityKwh * (params.batteryHealthPct / 100);
   const transformerTelemetry =
-    selectedAsset.type === 'transformer' ||
-    selectedAsset.type === 'pole_transformer' ||
-    selectedAsset.type === 'substation'
+    !distributionTelemetry &&
+    (selectedAsset.type === 'transformer' ||
+      selectedAsset.type === 'pole_transformer' ||
+      selectedAsset.type === 'substation')
       ? computeTransformerTelemetry(selectedAsset, currentStep, params)
       : null;
 
   const transmissionTelemetry =
-    selectedAsset.type === 'hv_transmission'
+    !distributionTelemetry && selectedAsset.type === 'hv_transmission'
       ? computeTransmissionTelemetry(selectedAsset, currentStep)
       : null;
 
   const sensorTelemetry =
-    selectedAsset.type === 'sensor'
+    !distributionTelemetry && selectedAsset.type === 'sensor'
       ? computeSensorTelemetry(selectedAsset, currentStep, allSteps, params, assets)
       : null;
 
@@ -139,22 +155,140 @@ export const RightInspectorPanel: React.FC<RightInspectorPanelProps> = ({
             <>
               <div>
                 <label htmlFor="inspector-asset-select" className="block text-[11px] text-slate-400 mb-1">
-                  Selected Infrastructure Node
+                  Selected Infrastructure Node / Feeder
                 </label>
                 <select
                   id="inspector-asset-select"
-                  value={selectedAsset.id}
+                  value={selectedAssetId}
                   onChange={(e) => onSelectAsset(e.target.value)}
                   className="w-full bg-[#07090E] border border-slate-700 rounded px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-cyan-500"
                 >
-                  {assets.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name}
-                    </option>
-                  ))}
+                  <optgroup label="Microgrid Assets & Buildings">
+                    {assets.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label="MV (11 kV) & LV (0.4 kV) Utility Poles">
+                    {distributionGraph.nodes
+                      .filter((n) => n.kind === 'mv_pole' || n.kind === 'lv_pole')
+                      .map((n) => (
+                        <option key={n.id} value={n.id}>
+                          {n.label} ({n.voltageKv} kV)
+                        </option>
+                      ))}
+                  </optgroup>
+                  <optgroup label="Feeder Spans & Service Drops">
+                    {distributionGraph.segments.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.label} ({s.lengthM.toFixed(1)} m)
+                      </option>
+                    ))}
+                  </optgroup>
                 </select>
               </div>
 
+              {distributionTelemetry ? (
+                <div className="border-t border-slate-800 pt-3 space-y-3">
+                  <div className="space-y-1.5">
+                    <h3 className="text-sm font-semibold text-slate-100 leading-snug">
+                      {distributionTelemetry.name}
+                    </h3>
+                    <div className="text-[11px] font-medium text-cyan-200 bg-cyan-950/40 border border-cyan-800/50 rounded px-2 py-1">
+                      {distributionTelemetry.category} · ID: {distributionTelemetry.id}
+                    </div>
+                    <div className="text-[11px] text-slate-400 flex flex-wrap items-center gap-1.5">
+                      <span>{distributionTelemetry.voltageKvLabel}</span>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-mono-tabular text-cyan-300">
+                        {distributionTelemetry.feederId} ({distributionTelemetry.topologyLabel})
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <MetricCell
+                      label="Operational Status"
+                      value={distributionTelemetry.operationalStatus}
+                      accent={
+                        distributionTelemetry.operationalStatus === 'Energized'
+                          ? 'text-emerald-400'
+                          : distributionTelemetry.operationalStatus === 'High Load' ||
+                            distributionTelemetry.operationalStatus === 'Standby Ring Tie'
+                          ? 'text-amber-300'
+                          : 'text-rose-400'
+                      }
+                    />
+                    <MetricCell
+                      label="Feeder Topology"
+                      value={distributionTelemetry.topologyLabel}
+                      accent="text-cyan-300"
+                    />
+                    <MetricCell
+                      label="Line Current (I)"
+                      value={`${distributionTelemetry.currentAmps.toFixed(1)} A`}
+                      accent="text-cyan-300"
+                    />
+                    <MetricCell
+                      label="Thermal Loading"
+                      value={`${distributionTelemetry.loadingPct.toFixed(1)} %`}
+                      accent={distributionTelemetry.loadingPct > 80 ? 'text-amber-300' : 'text-emerald-400'}
+                    />
+                    <MetricCell
+                      label="Active Power (P)"
+                      value={`${distributionTelemetry.activePowerKw.toFixed(1)} kW`}
+                    />
+                    <MetricCell
+                      label="Reactive Power (Q)"
+                      value={`${distributionTelemetry.reactivePowerKvar.toFixed(1)} kVAR`}
+                    />
+                    <MetricCell
+                      label="Conductor Spec"
+                      value={distributionTelemetry.conductorSpec}
+                    />
+                    <MetricCell
+                      label={distributionTelemetry.spanLengthM > 0 ? 'Span Length' : 'Pole Class'}
+                      value={
+                        distributionTelemetry.spanLengthM > 0
+                          ? `${distributionTelemetry.spanLengthM.toFixed(1)} m`
+                          : distributionTelemetry.voltageKvLabel.includes('11 kV')
+                          ? '8.6 m Spun Concrete'
+                          : '6.2 m Treated Pole'
+                      }
+                    />
+                  </div>
+
+                  <div className="bg-[#07090E] border border-slate-800 rounded p-2.5 space-y-1.5 text-[11px]">
+                    <div>
+                      <span className="text-slate-500">Connected Equipment:</span>{' '}
+                      <span className="text-slate-200">
+                        {distributionTelemetry.connectedEquipment.join(', ')}
+                      </span>
+                    </div>
+                    {distributionTelemetry.upstreamLabels.length > 0 && (
+                      <div>
+                        <span className="text-blue-400">Upstream Path:</span>{' '}
+                        <span className="text-slate-300">
+                          {distributionTelemetry.upstreamLabels.join(' → ')}
+                        </span>
+                      </div>
+                    )}
+                    {distributionTelemetry.downstreamLabels.length > 0 && (
+                      <div>
+                        <span className="text-emerald-400">Downstream Path:</span>{' '}
+                        <span className="text-slate-300">
+                          {distributionTelemetry.downstreamLabels.join(' → ')}
+                        </span>
+                      </div>
+                    )}
+                    <div className="text-[10px] text-amber-300/90 border-t border-slate-800 pt-1.5">
+                      {distributionGraph.config.designBasisNote}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <>
               {/* Asset Header, Scientific Classification & Provenance */}
               <div className="border-t border-slate-800 pt-3 space-y-1.5">
                 <h3 className="text-sm font-semibold text-slate-100 leading-snug">
@@ -179,7 +313,7 @@ export const RightInspectorPanel: React.FC<RightInspectorPanelProps> = ({
               </div>
 
               {/* Solar PV Telemetry */}
-              {selectedAsset.type === 'solar_pv' && (
+              {!distributionTelemetry && selectedAsset.type === 'solar_pv' && (
                 <div className="border-t border-slate-800 pt-3 space-y-3">
                   <div className="text-xs font-medium text-amber-300">Solar PV Generation Telemetry</div>
                   <div className="grid grid-cols-2 gap-2.5">
@@ -207,7 +341,7 @@ export const RightInspectorPanel: React.FC<RightInspectorPanelProps> = ({
               )}
 
               {/* Wind Turbine Telemetry */}
-              {selectedAsset.type === 'wind_turbine' && (
+              {!distributionTelemetry && selectedAsset.type === 'wind_turbine' && (
                 <div className="border-t border-slate-800 pt-3 space-y-3">
                   <div className="text-xs font-medium text-emerald-300">Proposed Wind Turbine Telemetry</div>
                   <div className="grid grid-cols-2 gap-2.5">
@@ -248,7 +382,7 @@ export const RightInspectorPanel: React.FC<RightInspectorPanelProps> = ({
               )}
 
               {/* Battery Storage (BESS) Telemetry */}
-              {selectedAsset.type === 'bess' && (
+              {!distributionTelemetry && selectedAsset.type === 'bess' && (
                 <div className="border-t border-slate-800 pt-3 space-y-3">
                   <div className="text-xs font-medium text-cyan-300">Equipment Specs vs. Simulated Telemetry</div>
                   <div className="grid grid-cols-2 gap-2.5">
@@ -374,7 +508,7 @@ export const RightInspectorPanel: React.FC<RightInspectorPanelProps> = ({
               )}
 
               {/* Central AI Microgrid Control Station Interactive SCADA Dashboard */}
-              {selectedAsset.type === 'control_centre' && (
+              {!distributionTelemetry && selectedAsset.type === 'control_centre' && (
                 <div className="border-t border-slate-800 pt-3 space-y-3">
                   <div className="text-xs font-medium text-cyan-300">
                     Central AI Control Station SCADA Dashboard
@@ -508,7 +642,7 @@ export const RightInspectorPanel: React.FC<RightInspectorPanelProps> = ({
                 </div>
               )}
 
-              {(connected.upstream.size > 0 || connected.downstream.size > 0) && (
+              {!distributionTelemetry && (connected.upstream.size > 0 || connected.downstream.size > 0) && (
                 <div className="border-t border-slate-800 pt-3 space-y-2">
                   <div className="text-xs font-medium text-slate-300">Electrical Topology Connections</div>
                   {connected.upstream.size > 0 && (
@@ -556,7 +690,7 @@ export const RightInspectorPanel: React.FC<RightInspectorPanelProps> = ({
                 </div>
               )}
 
-              {allocation && (
+              {!distributionTelemetry && allocation && (
                 <div className="border-t border-slate-800 pt-3 space-y-3">
                   <div className="text-xs font-medium text-slate-200">Community Building Load & Allocation</div>
                   <div className="grid grid-cols-2 gap-2.5">
@@ -582,6 +716,8 @@ export const RightInspectorPanel: React.FC<RightInspectorPanelProps> = ({
                     <p className="text-[11px] text-slate-300 leading-relaxed">{allocation.reason}</p>
                   </div>
                 </div>
+              )}
+                </>
               )}
             </>
           ) : (
@@ -635,6 +771,24 @@ export const RightInspectorPanel: React.FC<RightInspectorPanelProps> = ({
                     }
                     className="accent-cyan-500 w-4 h-4"
                   />
+                </div>
+                <div className="flex items-center justify-between text-xs py-1">
+                  <label htmlFor="distribution-topology-select" className="text-slate-300">
+                    11 kV Feeder Topology
+                  </label>
+                  <select
+                    id="distribution-topology-select"
+                    value={params.distributionTopology ?? 'radial'}
+                    onChange={(e) =>
+                      onUpdateParams({
+                        distributionTopology: e.target.value as 'radial' | 'ring',
+                      })
+                    }
+                    className="bg-[#0B0F17] border border-slate-700 rounded px-2 py-1 text-[11px] text-cyan-200 focus:outline-none focus:border-cyan-500"
+                  >
+                    <option value="radial">Radial (Default)</option>
+                    <option value="ring">Ring Backup Tie</option>
+                  </select>
                 </div>
                 <div className="flex items-center justify-between text-xs py-1">
                   <label htmlFor="grid-export-toggle" className="text-slate-300">

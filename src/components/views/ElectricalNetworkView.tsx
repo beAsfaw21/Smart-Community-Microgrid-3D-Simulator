@@ -27,7 +27,7 @@ export const ElectricalNetworkView: React.FC<ElectricalNetworkViewProps> = ({
             Electrical Network & Intelligent Energy Management
           </h2>
           <p className="text-xs text-slate-400 mt-0.5">
-            Radial 11/0.4 kV bus-branch topology, voltage profile, and priority-fairness load allocation at {step.label} EAT.
+            {params.distributionTopology === 'ring' ? 'Ring-Backup' : 'Radial'} 11/0.4 kV bus-branch topology, voltage profile, and priority-fairness load allocation at {step.label} EAT.
           </p>
         </div>
         <div className="text-xs font-mono-tabular text-slate-300 flex items-center gap-3">
@@ -43,7 +43,7 @@ export const ElectricalNetworkView: React.FC<ElectricalNetworkViewProps> = ({
       <section className="bg-[#0B0F17] border border-slate-800 rounded-md p-4">
         <div className="flex items-center justify-between mb-3">
           <h3 className="text-sm font-semibold text-slate-200">
-            Single-Line Distribution Topology (Prototype Radial Model)
+            Single-Line Distribution Topology ({params.distributionTopology === 'ring' ? 'Ring Backup Model' : 'Prototype Radial Model'})
           </h3>
           <span className="text-[11px] text-slate-400">
             Click any bus component to inspect in sidebar
@@ -52,8 +52,8 @@ export const ElectricalNetworkView: React.FC<ElectricalNetworkViewProps> = ({
 
         <div className="overflow-x-auto">
           <svg
-            viewBox="0 0 880 300"
-            className="w-full min-w-[680px] h-72 bg-[#07090E] border border-slate-800 rounded"
+            viewBox="0 0 960 315"
+            className="w-full min-w-[740px] h-76 bg-[#07090E] border border-slate-800 rounded"
             role="img"
             aria-label="Single-line electrical diagram of Adama community microgrid"
           >
@@ -184,53 +184,53 @@ export const ElectricalNetworkView: React.FC<ElectricalNetworkViewProps> = ({
 
             {/* Downstream Radial Buses */}
             {/* Bus B1 Critical */}
-            <line x1="430" y1="55" x2="540" y2="55" stroke="#10B981" strokeWidth="2.2" />
+            <line x1="430" y1="54" x2="544" y2="54" stroke="#10B981" strokeWidth="2.2" />
             <g className="cursor-pointer" onClick={() => onSelectAsset('bldg_health_centre')}>
-              <rect x="540" y="20" width="310" height="68" rx="6" fill="#0F172A" stroke="#10B981" strokeWidth="1.5" />
-              <text x="556" y="42" fill="#A7F3D0" fontSize="11" fontWeight="600">
+              <rect x="544" y="18" width="400" height="70" rx="6" fill="#0F172A" stroke="#10B981" strokeWidth="1.5" />
+              <text x="560" y="40" fill="#A7F3D0" fontSize="11" fontWeight="600">
                 Bus B1 · Life-Critical & Control (P1/P2)
               </text>
-              <text x="556" y="60" fill="#CBD5E1" fontSize="10">
-                Health Centre · Emergency Shelter · EMS Hub
+              <text x="560" y="60" fill="#CBD5E1" fontSize="9.5">
+                Health Centre · Shelter · AI EMS Hub
               </text>
-              <text x="834" y="42" textAnchor="end" fill="#34D399" fontSize="11" fontFamily="monospace">
+              <text x="928" y="40" textAnchor="end" fill="#34D399" fontSize="11" fontFamily="monospace">
                 {step.busVoltagesPu.B1_CRITICAL.toFixed(3)} pu
               </text>
-              <text x="834" y="60" textAnchor="end" fill="#94A3B8" fontSize="10" fontFamily="monospace">
-                P1 Served: {step.p1ServedKw.toFixed(1)}/{step.p1DemandKw.toFixed(1)} kW
+              <text x="928" y="60" textAnchor="end" fill="#94A3B8" fontSize="9.5" fontFamily="monospace">
+                P1: {step.p1ServedKw.toFixed(1)}/{step.p1DemandKw.toFixed(1)} kW
               </text>
             </g>
 
             {/* Bus B2 Community (fed via Pole Tx T2 160 kVA) */}
-            <line x1="430" y1="135" x2="465" y2="135" stroke="#06B6D4" strokeWidth="2.2" />
+            <line x1="430" y1="136" x2="465" y2="136" stroke="#06B6D4" strokeWidth="2.2" />
             <g className="cursor-pointer" onClick={() => onSelectAsset('tx_pole_b2_community')}>
-              <rect x="465" y="114" width="60" height="42" rx="4" fill="#0F172A" stroke="#38BDF8" strokeWidth="1.5" />
-              <text x="495" y="132" textAnchor="middle" fill="#BAE6FD" fontSize="9" fontWeight="600">Pole T2</text>
-              <text x="495" y="146" textAnchor="middle" fill="#38BDF8" fontSize="9" fontFamily="monospace">160 kVA</text>
+              <rect x="465" y="115" width="62" height="42" rx="4" fill="#0F172A" stroke="#38BDF8" strokeWidth="1.5" />
+              <text x="496" y="133" textAnchor="middle" fill="#BAE6FD" fontSize="9" fontWeight="600">Pole T2</text>
+              <text x="496" y="147" textAnchor="middle" fill="#38BDF8" fontSize="9" fontFamily="monospace">160 kVA</text>
             </g>
-            <line x1="525" y1="135" x2="540" y2="135" stroke="#06B6D4" strokeWidth="2.2" />
+            <line x1="527" y1="136" x2="544" y2="136" stroke="#06B6D4" strokeWidth="2.2" />
             <g className="cursor-pointer" onClick={() => onSelectAsset('bldg_community_centre')}>
-              <rect x="540" y="102" width="310" height="68" rx="6" fill="#0F172A" stroke="#06B6D4" strokeWidth="1.5" />
-              <text x="556" y="124" fill="#A5F3FC" fontSize="11" fontWeight="600">
+              <rect x="544" y="102" width="400" height="70" rx="6" fill="#0F172A" stroke="#06B6D4" strokeWidth="1.5" />
+              <text x="560" y="124" fill="#A5F3FC" fontSize="11" fontWeight="600">
                 Bus B2 · Community & Western Homes (P2/P3)
               </text>
-              <text x="556" y="142" fill="#CBD5E1" fontSize="10">
-                School · Community Centre · North & South Homes
+              <text x="560" y="144" fill="#CBD5E1" fontSize="9.5">
+                School · Community Centre · N & S Homes
               </text>
-              <text x="834" y="124" textAnchor="end" fill="#22D3EE" fontSize="11" fontFamily="monospace">
+              <text x="928" y="124" textAnchor="end" fill="#22D3EE" fontSize="11" fontFamily="monospace">
                 {step.busVoltagesPu.B2_COMMUNITY.toFixed(3)} pu
               </text>
-              <text x="834" y="142" textAnchor="end" fill="#94A3B8" fontSize="10" fontFamily="monospace">
-                P2 Served: {step.p2ServedKw.toFixed(1)}/{step.p2DemandKw.toFixed(1)} kW
+              <text x="928" y="144" textAnchor="end" fill="#94A3B8" fontSize="9.5" fontFamily="monospace">
+                P2: {step.p2ServedKw.toFixed(1)}/{step.p2DemandKw.toFixed(1)} kW
               </text>
             </g>
 
             {/* Bus B3 East / Flood-Exposed (fed via Pole Tx T3 100 kVA) */}
             <line
               x1="430"
-              y1="215"
+              y1="218"
               x2="465"
-              y2="215"
+              y2="218"
               stroke={b3Isolated ? '#EF4444' : '#F59E0B'}
               strokeWidth="2.2"
               strokeDasharray={b3Isolated ? '5 5' : undefined}
@@ -238,50 +238,66 @@ export const ElectricalNetworkView: React.FC<ElectricalNetworkViewProps> = ({
             <g className="cursor-pointer" onClick={() => onSelectAsset('tx_pole_b3_east')}>
               <rect
                 x="465"
-                y="194"
-                width="60"
+                y="197"
+                width="62"
                 height="42"
                 rx="4"
                 fill="#0F172A"
                 stroke={b3Isolated ? '#EF4444' : '#F59E0B'}
                 strokeWidth="1.5"
               />
-              <text x="495" y="212" textAnchor="middle" fill={b3Isolated ? '#FCA5A5' : '#FDE68A'} fontSize="9" fontWeight="600">Pole T3</text>
-              <text x="495" y="226" textAnchor="middle" fill={b3Isolated ? '#F87171' : '#FBBF24'} fontSize="9" fontFamily="monospace">100 kVA</text>
+              <text x="496" y="215" textAnchor="middle" fill={b3Isolated ? '#FCA5A5' : '#FDE68A'} fontSize="9" fontWeight="600">Pole T3</text>
+              <text x="496" y="229" textAnchor="middle" fill={b3Isolated ? '#F87171' : '#FBBF24'} fontSize="9" fontFamily="monospace">100 kVA</text>
             </g>
             <line
-              x1="525"
-              y1="215"
-              x2="540"
-              y2="215"
+              x1="527"
+              y1="218"
+              x2="544"
+              y2="218"
               stroke={b3Isolated ? '#EF4444' : '#F59E0B'}
               strokeWidth="2.2"
               strokeDasharray={b3Isolated ? '5 5' : undefined}
             />
             <g className="cursor-pointer" onClick={() => onSelectAsset('bldg_water_pump')}>
               <rect
-                x="540"
-                y="184"
-                width="310"
-                height="68"
+                x="544"
+                y="186"
+                width="400"
+                height="70"
                 rx="6"
                 fill="#0F172A"
                 stroke={b3Isolated ? '#EF4444' : '#F59E0B'}
                 strokeWidth="1.5"
               />
-              <text x="556" y="206" fill={b3Isolated ? '#FCA5A5' : '#FDE68A'} fontSize="11" fontWeight="600">
-                Bus B3 · Eastern Drainage Corridor {b3Isolated ? '(ISOLATED)' : ''}
+              <text x="560" y="208" fill={b3Isolated ? '#FCA5A5' : '#FDE68A'} fontSize="11" fontWeight="600">
+                Bus B3 · Eastern Drainage {b3Isolated ? '(ISOLATED)' : ''}
               </text>
-              <text x="556" y="224" fill="#CBD5E1" fontSize="10">
-                Water Pump (P1) · Market · East Residential (P3)
+              <text x="560" y="228" fill="#CBD5E1" fontSize="9.5">
+                Water Pump (P1) · Market · East Homes
               </text>
-              <text x="834" y="206" textAnchor="end" fill={b3Isolated ? '#F87171' : '#FBBF24'} fontSize="11" fontFamily="monospace">
+              <text x="928" y="208" textAnchor="end" fill={b3Isolated ? '#F87171' : '#FBBF24'} fontSize="11" fontFamily="monospace">
                 {b3Isolated ? '0.000 pu' : `${step.busVoltagesPu.B3_RESIDENTIAL.toFixed(3)} pu`}
               </text>
-              <text x="834" y="224" textAnchor="end" fill="#94A3B8" fontSize="10" fontFamily="monospace">
-                P3 Served: {step.p3ServedKw.toFixed(1)}/{step.p3DemandKw.toFixed(1)} kW
+              <text x="928" y="228" textAnchor="end" fill="#94A3B8" fontSize="9.5" fontFamily="monospace">
+                P3: {step.p3ServedKw.toFixed(1)}/{step.p3DemandKw.toFixed(1)} kW
               </text>
             </g>
+            {/* Optional 11 kV Ring Backup Tie connecting Bus B3 back toward Grid Bus B0 */}
+            {params.distributionTopology === 'ring' && (
+              <g className="cursor-pointer" onClick={() => onSelectAsset('mv_r09')}>
+                <polyline
+                  points="496,239 496,296 190,296 190,135"
+                  fill="none"
+                  stroke="#38BDF8"
+                  strokeWidth="1.8"
+                  strokeDasharray="6 4"
+                />
+                <rect x="295" y="284" width="154" height="20" rx="4" fill="#0F172A" stroke="#38BDF8" strokeWidth="1" />
+                <text x="372" y="297" textAnchor="middle" fill="#BAE6FD" fontSize="9" fontFamily="monospace">
+                  11 kV Ring Backup Tie (SW-RING)
+                </text>
+              </g>
+            )}
           </svg>
         </div>
       </section>

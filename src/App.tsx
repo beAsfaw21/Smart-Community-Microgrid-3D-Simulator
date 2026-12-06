@@ -179,6 +179,7 @@ export default function App() {
               step={currentStep}
               allSteps={simulationResult.steps}
               params={params}
+              onUpdateParams={handleUpdateParams}
               selectedAssetId={selectedAssetId}
               onSelectAsset={setSelectedAssetId}
               cloudCoverPct={params.cloudCoverPct}

@@ -6,12 +6,16 @@ import { HourlySimulationStep, SensorKind } from '../../types/microgrid';
 import {
   HV_TOWER_SPECS,
   HvTowerSpec,
-  LV_POLE_SPECS,
-  MV_POLE_SPECS,
-  ROUTED_FEEDER_SPANS,
   SUBSTATION_INCOMING_GANTRY_WORLD,
   generateCatenaryPoints,
 } from '../../engine/spatialLayout';
+import {
+  DistributionNetworkGraph,
+  DistributionNode,
+  DistributionSegment,
+  DistributionTraceResult,
+  getConductorAttachmentPoints,
+} from '../../engine/distributionNetwork';
 import {
   drawScadaWallCanvas,
   getBessContainerMaterial,
@@ -150,11 +154,26 @@ const CatenaryConductorTube: React.FC<{
   color: string;
   emissive?: string;
   emissiveIntensity?: number;
-}> = ({ points, radius, color, emissive = '#000000', emissiveIntensity = 0 }) => {
+  tubularSegments?: number;
+  radialSegments?: number;
+  metalness?: number;
+  roughness?: number;
+}> = ({
+  points,
+  radius,
+  color,
+  emissive = '#000000',
+  emissiveIntensity = 0,
+  tubularSegments,
+  radialSegments = 5,
+  metalness = 0.68,
+  roughness = 0.34,
+}) => {
   const geo = useMemo(() => {
     const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(p[0], p[1], p[2])));
-    return new THREE.TubeGeometry(curve, Math.max(16, points.length * 2), radius, 6, false);
-  }, [points, radius]);
+    const segs = tubularSegments ?? Math.max(10, points.length * 2);
+    return new THREE.TubeGeometry(curve, segs, radius, radialSegments, false);
+  }, [points, radius, tubularSegments, radialSegments]);
 
   useEffect(() => {
     return () => {
@@ -166,8 +185,8 @@ const CatenaryConductorTube: React.FC<{
     <mesh geometry={geo} castShadow>
       <meshStandardMaterial
         color={color}
-        metalness={0.62}
-        roughness={0.32}
+        metalness={metalness}
+        roughness={roughness}
         emissive={emissive}
         emissiveIntensity={emissiveIntensity}
       />
@@ -437,8 +456,8 @@ export const HvTransmissionCorridorModel: React.FC<{ gridOnline: boolean }> = ({
   const porcelainMat = useMemo(() => getPorcelainInsulatorMaterial(), []);
   const gravelMat = useMemo(() => getGravelPadMaterial(), []);
 
-  const conductorColor = gridOnline ? '#CBD5E1' : '#64748B';
-  const conductorEmissive = gridOnline ? '#1D4ED8' : '#000000';
+  const conductorColor = gridOnline ? '#B8C2CC' : '#717B86';
+  const conductorEmissive = '#000000';
 
   // Compute exact attachment points per tower in corridor-local coordinates
   const spans = useMemo(() => {
@@ -566,15 +585,15 @@ export const HvTransmissionCorridorModel: React.FC<{ gridOnline: boolean }> = ({
         />
       ))}
 
-      {/* True Catenary 3-Phase Conductors & Dual OPGW Earth Shield Wires */}
+      {/* True Catenary 3-Phase Metallic ACSR Conductors & Dual OPGW Earth Shield Wires */}
       {spans.map((sp) => (
         <CatenaryConductorTube
           key={sp.id}
           points={sp.points}
-          radius={sp.isEarth ? 0.032 : 0.055}
+          radius={sp.isEarth ? 0.028 : 0.048}
           color={sp.isEarth ? '#94A3B8' : conductorColor}
-          emissive={sp.isEarth ? '#000000' : conductorEmissive}
-          emissiveIntensity={sp.isEarth ? 0 : gridOnline ? 0.18 : 0}
+          emissive={conductorEmissive}
+          emissiveIntensity={0}
         />
       ))}
     </group>
@@ -671,15 +690,16 @@ export const SubstationModel: React.FC<{ gridOnline: boolean }> = ({ gridOnline 
               porcelainMat={porcelainMat}
               steelMat={steelMat}
             />
-            {/* Down-dropper conductor to Surge Arrester */}
-            <Line
+            {/* Down-dropper bare metallic conductor to Surge Arrester */}
+            <CatenaryConductorTube
               points={[
                 [0, 0, 0.25],
                 [0, -4.5, 1.3],
                 [0, -6.7, 2.4],
               ]}
-              color={gridOnline ? '#CBD5E1' : '#64748B'}
-              lineWidth={2.0}
+              radius={0.032}
+              color={gridOnline ? '#B8C2CC' : '#717B86'}
+              tubularSegments={10}
             />
           </group>
         ))}
@@ -783,17 +803,18 @@ export const SubstationModel: React.FC<{ gridOnline: boolean }> = ({ gridOnline 
         </group>
       ))}
 
-      {/* Conductive connections from Power Transformer MV sides to Outgoing 11 kV Feeder Breakers & East Gantry */}
+      {/* Conductive tubular aluminum risers from Power Transformer MV sides to Outgoing 11 kV Feeder Breakers & East Gantry */}
       {[-1.4, 0, 1.4].map((gz, i) => (
-        <Line
+        <CatenaryConductorTube
           key={`out_bus_${i}`}
           points={[
-            [3.2, 3.6, 3.3],
+            [3.2 + gz * 0.44, 3.6, 3.3],
             [8.2, 3.5, -2.0 + gz * 0.6],
             [10.6, 6.08, -2.0 + gz],
           ]}
-          color={gridOnline ? '#38BDF8' : '#64748B'}
-          lineWidth={1.8}
+          radius={0.026}
+          color={gridOnline ? '#B8C2CC' : '#717B86'}
+          tubularSegments={12}
         />
       ))}
 
@@ -980,7 +1001,7 @@ export const MainTransformerModel: React.FC<{ loadingPct: number; gridOnline: bo
   );
 };
 
-// 4. H-Frame Pole-Mounted Distribution Transformer (160 kVA / 100 kVA)
+// 4. H-Frame Pole-Mounted Distribution Transformer (160 kVA / 100 kVA) with Primary Dead-Ends, Fuse Cutouts, Surge Arresters, LV Cabinet & 4-Spool Take-off
 export const PoleTransformerModel: React.FC<{
   ratedKva: number;
   loadingPct: number;
@@ -990,36 +1011,84 @@ export const PoleTransformerModel: React.FC<{
   const steelMat = useMemo(() => getGalvanizedSteelMaterial(), []);
   const tankMat = useMemo(() => getTransformerTankMaterial(), []);
   const copperMat = useMemo(() => getCopperMaterial(), []);
+  const porcelainMat = useMemo(() => getPorcelainInsulatorMaterial(), []);
   const nameplateTex = useMemo(() => getTransformerNameplateTexture(ratedKva, 11, 0.4), [ratedKva]);
   const statusColor = isFloodIsolated ? '#EF4444' : loadingPct > 80 ? '#F59E0B' : '#10B981';
 
   return (
     <group>
+      {/* Twin 8.0m Spun-Concrete H-Frame Poles + Base Foundation Collars */}
       {[-0.95, 0.95].map((px, i) => (
-        <mesh key={i} position={[px, 3.6, 0]} castShadow receiveShadow>
-          <cylinderGeometry args={[0.13, 0.19, 7.2, 10]} />
-          <primitive object={poleMat} attach="material" />
-        </mesh>
+        <group key={i} position={[px, 0, 0]}>
+          <mesh position={[0, 0.14, 0]} receiveShadow>
+            <cylinderGeometry args={[0.28, 0.34, 0.28, 10]} />
+            <meshStandardMaterial color="#64748B" roughness={0.92} />
+          </mesh>
+          <mesh position={[0, 4.0, 0]} castShadow receiveShadow>
+            <cylinderGeometry args={[0.12, 0.18, 8.0, 10]} />
+            <primitive object={poleMat} attach="material" />
+          </mesh>
+        </group>
       ))}
+
+      {/* Main Transformer Mounting Cradle Channels */}
       <mesh position={[0, 3.55, 0]} castShadow>
         <boxGeometry args={[2.45, 0.16, 1.0]} />
         <primitive object={steelMat} attach="material" />
       </mesh>
-      <mesh position={[0, 6.5, 0]} castShadow>
-        <boxGeometry args={[2.8, 0.16, 0.16]} />
+      <mesh position={[0, 5.85, 0]} castShadow>
+        <boxGeometry args={[2.25, 0.1, 0.1]} />
         <primitive object={steelMat} attach="material" />
       </mesh>
-      {[-0.9, 0, 0.9].map((bx, i) => (
-        <group key={i} position={[bx, 6.58, 0]}>
-          <PorcelainBushing position={[0, 0, 0]} height={0.38} radius={0.058} />
-          <mesh position={[0, -0.36, 0.25]} rotation={[0.38, 0, 0]}>
-            <cylinderGeometry args={[0.032, 0.032, 0.52, 6]} />
-            <meshStandardMaterial color="#CBD5E1" roughness={0.3} />
-          </mesh>
-          <PorcelainBushing position={[0, 0.02, -0.24]} height={0.3} radius={0.042} />
-        </group>
-      ))}
 
+      {/* Primary 11 kV Steel Crossarm (y = 7.05m) + Diagonal V-Braces */}
+      <mesh position={[0, 7.05, 0]} castShadow>
+        <boxGeometry args={[2.7, 0.15, 0.15]} />
+        <primitive object={steelMat} attach="material" />
+      </mesh>
+      <LatticeBar from={[-0.95, 6.45, 0.08]} to={[-0.45, 7.02, 0.08]} thickness={0.045} material={steelMat} />
+      <LatticeBar from={[0.95, 6.45, 0.08]} to={[0.45, 7.02, 0.08]} thickness={0.045} material={steelMat} />
+
+      {/* Secondary Fuse Cutout & Surge Arrester Crossarm (y = 6.25m) */}
+      <mesh position={[0, 6.25, 0.24]} castShadow>
+        <boxGeometry args={[2.45, 0.12, 0.12]} />
+        <primitive object={steelMat} attach="material" />
+      </mesh>
+
+      {/* 3-Phase Primary Insulators, Expulsion Fuse Cutouts, Surge Arresters & Jumper Risers */}
+      {[-0.9, 0, 0.9].map((bx, i) => {
+        const hvBushingX = (i - 1) * 0.34;
+        return (
+          <group key={i}>
+            {/* Primary 11 kV Post/Dead-end Insulator at y=7.05..7.25 */}
+            <PorcelainBushing position={[bx, 7.05, 0]} height={0.28} radius={0.052} />
+            {/* Expulsion Fuse Cutout angled forward */}
+            <mesh position={[bx, 6.28, 0.36]} rotation={[0.45, 0, 0]} castShadow>
+              <cylinderGeometry args={[0.026, 0.026, 0.44, 6]} />
+              <meshStandardMaterial color="#D6CFC2" roughness={0.25} />
+            </mesh>
+            <mesh position={[bx, 6.18, 0.42]} rotation={[0.45, 0, 0]}>
+              <cylinderGeometry args={[0.012, 0.012, 0.36, 6]} />
+              <primitive object={copperMat} attach="material" />
+            </mesh>
+            {/* Surge / Lightning Arrester behind fuse cutout */}
+            <PorcelainBushing position={[bx, 6.25, -0.22]} height={0.32} radius={0.04} />
+            {/* Bare aluminum jumper from primary crossarm -> fuse cutout -> HV bushing */}
+            <CatenaryConductorTube
+              points={[
+                [bx, 7.25, 0],
+                [bx, 6.48, 0.3],
+                [hvBushingX, 5.44, 0.15],
+              ]}
+              radius={0.011}
+              color="#AEB8C4"
+              tubularSegments={8}
+            />
+          </group>
+        );
+      })}
+
+      {/* Oil-Immersed Transformer Tank & Cooling Radiator Fins */}
       <mesh position={[0, 4.3, 0.08]} castShadow>
         <boxGeometry args={[1.22, 1.38, 1.0]} />
         <primitive object={tankMat} attach="material" />
@@ -1035,28 +1104,85 @@ export const PoleTransformerModel: React.FC<{
         </group>
       ))}
 
+      {/* 3x HV 11 kV Porcelain Bushings */}
       {[-0.34, 0, 0.34].map((bx, i) => (
-        <PorcelainBushing key={i} position={[bx, 4.98, 0.15]} height={0.46} radius={0.058} />
+        <PorcelainBushing key={i} position={[bx, 4.98, 0.15]} height={0.46} radius={0.055} />
       ))}
 
-      {[-0.3, 0, 0.3].map((lx, i) => (
-        <mesh key={i} position={[lx, 4.45, -0.48]} rotation={[Math.PI / 2, 0, 0]}>
-          <cylinderGeometry args={[0.04, 0.05, 0.24, 8]} />
-          <meshStandardMaterial color="#5C3326" roughness={0.25} />
+      {/* 4x LV 0.4 kV Bushings (3 Phases + Neutral) + Insulated Drop Leads to LV Breaker Cabinet */}
+      {[-0.36, -0.12, 0.12, 0.36].map((lx, i) => (
+        <group key={i}>
+          <mesh position={[lx, 4.45, -0.48]} rotation={[Math.PI / 2, 0, 0]}>
+            <cylinderGeometry args={[0.04, 0.05, 0.24, 8]} />
+            <meshStandardMaterial color="#5C3326" roughness={0.25} />
+          </mesh>
+          <CatenaryConductorTube
+            points={[
+              [lx, 4.45, -0.6],
+              [lx * 0.7, 3.8, -0.52],
+              [lx * 0.45, 3.15, -0.34],
+            ]}
+            radius={0.011}
+            color={i === 3 ? '#738090' : '#272E38'}
+            metalness={0.2}
+            roughness={0.65}
+            tubularSegments={8}
+          />
+        </group>
+      ))}
+
+      {/* Pole-Mounted LV Main Breaker & Metering Cabinet */}
+      <mesh position={[0, 2.75, -0.38]} castShadow>
+        <boxGeometry args={[0.72, 0.85, 0.34]} />
+        <meshStandardMaterial color="#CBD5E1" roughness={0.45} metalness={0.35} />
+      </mesh>
+      <mesh position={[0, 2.82, -0.56]}>
+        <planeGeometry args={[0.38, 0.24]} />
+        <meshStandardMaterial color="#0F172A" roughness={0.3} />
+      </mesh>
+
+      {/* Secondary 4-Spool Vertical LV Take-Off Rack (matches getConductorAttachmentPoints at [-0.55, 5.45..4.79, -0.12]) */}
+      <group position={[-0.55, 5.12, -0.12]}>
+        <mesh>
+          <boxGeometry args={[0.08, 0.82, 0.12]} />
+          <primitive object={steelMat} attach="material" />
         </mesh>
+        {[0.33, 0.11, -0.11, -0.33].map((sy, si) => (
+          <mesh key={si} position={[0, sy, -0.04]} rotation={[0, 0, Math.PI / 2]}>
+            <cylinderGeometry args={[0.042, 0.042, 0.08, 8]} />
+            <primitive object={porcelainMat} attach="material" />
+          </mesh>
+        ))}
+      </group>
+      {[0, 1, 2, 3].map((idx) => (
+        <CatenaryConductorTube
+          key={`lv_riser_${idx}`}
+          points={[
+            [-0.22 + idx * 0.14, 3.15, -0.36],
+            [-0.55, 4.1, -0.26],
+            [-0.55, 5.45 - idx * 0.22, -0.12],
+          ]}
+          radius={0.01}
+          color={idx === 3 ? '#738090' : '#272E38'}
+          metalness={0.2}
+          roughness={0.65}
+          tubularSegments={8}
+        />
       ))}
 
-      <mesh position={[1.04, 2.3, 0.1]}>
-        <cylinderGeometry args={[0.022, 0.022, 4.6, 6]} />
+      {/* Copper Earthing Down-Conductor & Ground Rod */}
+      <mesh position={[1.05, 2.8, 0.08]}>
+        <cylinderGeometry args={[0.018, 0.018, 5.6, 6]} />
         <primitive object={copperMat} attach="material" />
       </mesh>
 
+      {/* Transformer Nameplate & Status Beacon */}
       <mesh position={[0, 4.3, 0.6]}>
         <planeGeometry args={[0.96, 0.48]} />
         <meshBasicMaterial map={nameplateTex} />
       </mesh>
       <mesh position={[0, 5.15, 0.48]}>
-        <sphereGeometry args={[0.13, 8, 8]} />
+        <sphereGeometry args={[0.11, 8, 8]} />
         <meshStandardMaterial color={statusColor} emissive={statusColor} emissiveIntensity={0.9} />
       </mesh>
     </group>
@@ -1726,115 +1852,396 @@ export const SensorNodeModel: React.FC<{
   );
 };
 
-// 10. Pole-Following Overhead MV (11 kV) & LV (0.4 kV) Utility Poles & Catenary Network
+// 10. Realistic Overhead MV (11 kV) & LV (0.4 kV) Utility Poles, Crossarms, Insulators, Multi-Wire Conductors & Service Drops
+const SecondarySpoolRack: React.FC<{
+  position: [number, number, number];
+  steelMat: THREE.Material;
+  porcelainMat: THREE.Material;
+  spacing?: number;
+}> = ({ position, steelMat, porcelainMat, spacing = 0.22 }) => (
+  <group position={position}>
+    <mesh castShadow>
+      <boxGeometry args={[0.075, 0.78, 0.1]} />
+      <primitive object={steelMat} attach="material" />
+    </mesh>
+    {[0, 1, 2, 3].map((idx) => (
+      <mesh
+        key={idx}
+        position={[0, 0.33 - idx * spacing, 0.045]}
+        rotation={[0, 0, Math.PI / 2]}
+      >
+        <cylinderGeometry args={[0.036, 0.036, 0.075, 8]} />
+        <primitive object={porcelainMat} attach="material" />
+      </mesh>
+    ))}
+  </group>
+);
+
+const ClickableConductorSpan: React.FC<{
+  segment: DistributionSegment;
+  fromNode: DistributionNode;
+  toNode: DistributionNode;
+  graph: DistributionNetworkGraph;
+  isSelected: boolean;
+  isUpstream: boolean;
+  isDownstream: boolean;
+  gridOnline: boolean;
+  floodActive: boolean;
+  onSelect: (id: string) => void;
+}> = ({
+  segment,
+  fromNode,
+  toNode,
+  graph,
+  isSelected,
+  isUpstream,
+  isDownstream,
+  gridOnline,
+  floodActive,
+  onSelect,
+}) => {
+  const { wirePolylines, hitCurveGeo } = useMemo(() => {
+    const fromPins = getConductorAttachmentPoints(fromNode, segment.circuitKind, 'from', graph.config);
+    const toPins = getConductorAttachmentPoints(toNode, segment.circuitKind, 'to', graph.config);
+    const wires = fromPins.map((start, idx) => ({
+      idx,
+      points: generateCatenaryPoints(start, toPins[idx] ?? toPins[0], segment.sagM, 8),
+    }));
+    const midStart = fromPins[Math.min(1, fromPins.length - 1)];
+    const midEnd = toPins[Math.min(1, toPins.length - 1)];
+    const centerPts = generateCatenaryPoints(midStart, midEnd, segment.sagM, 6);
+    const curve = new THREE.CatmullRomCurve3(centerPts.map((p) => new THREE.Vector3(p[0], p[1], p[2])));
+    const hitGeo = new THREE.TubeGeometry(curve, 6, 0.24, 4, false);
+    return { wirePolylines: wires, hitCurveGeo: hitGeo };
+  }, [fromNode, toNode, segment, graph.config]);
+
+  useEffect(() => {
+    return () => {
+      hitCurveGeo.dispose();
+    };
+  }, [hitCurveGeo]);
+
+  const isHighlighted = isSelected || isUpstream || isDownstream;
+  const isDeEnergized =
+    (segment.voltageKv >= 10 && !gridOnline) ||
+    (floodActive && segment.feederId === 'LV-F3');
+
+  const getWireColor = (wireIdx: number): string => {
+    if (isSelected) return '#F59E0B';
+    if (isUpstream) return '#38BDF8';
+    if (isDownstream) return '#10B981';
+    if (segment.circuitKind === 'mv_3phase') {
+      return isDeEnergized ? '#6E7782' : '#AEB8C4';
+    }
+    if (segment.circuitKind === 'lv_3phase_neutral') {
+      // 3 dark insulated phase conductors + 1 bare/gray ACSR neutral messenger
+      return wireIdx === 3 ? '#7B8794' : isDeEnergized ? '#3B424D' : '#232933';
+    }
+    // Service drop (insulated twisted drop + neutral)
+    return wireIdx === 3 ? '#64748B' : '#1E293B';
+  };
+
+  const radius =
+    segment.circuitKind === 'mv_3phase'
+      ? graph.config.mvConductorRadiusM
+      : segment.circuitKind === 'lv_3phase_neutral'
+      ? graph.config.lvConductorRadiusM
+      : graph.config.serviceDropRadiusM;
+
+  const isMetallic = segment.circuitKind === 'mv_3phase';
+
+  return (
+    <group>
+      {wirePolylines.map((w) => (
+        <CatenaryConductorTube
+          key={`${segment.id}_w${w.idx}`}
+          points={w.points}
+          radius={isSelected ? radius * 1.45 : isHighlighted ? radius * 1.25 : radius}
+          color={getWireColor(w.idx)}
+          emissive={isHighlighted ? getWireColor(w.idx) : '#000000'}
+          emissiveIntensity={isSelected ? 0.25 : isHighlighted ? 0.12 : 0}
+          metalness={isMetallic || w.idx === 3 ? 0.72 : 0.22}
+          roughness={isMetallic || w.idx === 3 ? 0.32 : 0.68}
+          tubularSegments={10}
+          radialSegments={4}
+        />
+      ))}
+
+      {/* Invisible wider raycast envelope so thin physical conductors are easy to click */}
+      <mesh
+        geometry={hitCurveGeo}
+        onClick={(e) => {
+          e.stopPropagation();
+          onSelect(segment.id);
+        }}
+        onPointerOver={(e) => {
+          e.stopPropagation();
+          document.body.style.cursor = 'pointer';
+        }}
+        onPointerOut={() => {
+          document.body.style.cursor = 'default';
+        }}
+      >
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+      </mesh>
+    </group>
+  );
+};
+
 export const OverheadDistributionNetwork: React.FC<{
-  selectedAssetId: string;
-  upstreamIds: Set<string>;
-  downstreamIds: Set<string>;
+  graph: DistributionNetworkGraph;
+  trace: DistributionTraceResult;
+  selectedId: string;
+  gridOnline: boolean;
+  floodActive: boolean;
   visible: boolean;
-}> = ({ selectedAssetId, upstreamIds, downstreamIds, visible }) => {
+  onSelectDistributionItem: (id: string) => void;
+}> = ({
+  graph,
+  trace,
+  selectedId,
+  gridOnline,
+  floodActive,
+  visible,
+  onSelectDistributionItem,
+}) => {
   const concretePoleMat = useMemo(() => getSpunConcretePoleMaterial(), []);
   const woodPoleMat = useMemo(() => getWoodPoleMaterial(), []);
   const steelMat = useMemo(() => getGalvanizedSteelMaterial(), []);
   const porcelainMat = useMemo(() => getPorcelainInsulatorMaterial(), []);
+  const copperMat = useMemo(() => getCopperMaterial(), []);
 
-  // Precompute multi-waypoint catenary polylines for every MV and LV circuit
-  const spanPolylines = useMemo(() => {
-    return ROUTED_FEEDER_SPANS.map((span) => {
-      const pts: [number, number, number][] = [];
-      for (let i = 0; i < span.waypoints.length - 1; i++) {
-        const segPts = generateCatenaryPoints(span.waypoints[i], span.waypoints[i + 1], span.sagM, 6);
-        if (i > 0) segPts.shift();
-        pts.push(...segPts);
-      }
-      return { ...span, points: pts };
-    });
-  }, []);
+  const nodeById = useMemo(
+    () => new Map(graph.nodes.map((n) => [n.id, n])),
+    [graph.nodes]
+  );
 
   if (!visible) return null;
 
   return (
     <group>
-      {/* Spun-Concrete 11 kV Medium-Voltage Poles (8.6m tall, steel crossarms, pin insulators, disconnects, stay wires) */}
-      {MV_POLE_SPECS.map((p) => (
-        <group
-          key={p.id}
-          position={p.position}
-          rotation={[0, p.rotationY ?? 0, 0]}
-        >
-          <mesh position={[0, 4.3, 0]} castShadow>
-            <cylinderGeometry args={[0.12, 0.18, 8.6, 8]} />
-            <primitive object={concretePoleMat} attach="material" />
-          </mesh>
-          <mesh position={[0, 7.95, 0]} castShadow>
-            <boxGeometry args={[2.3, 0.14, 0.14]} />
-            <primitive object={steelMat} attach="material" />
-          </mesh>
-          {[-0.9, 0, 0.9].map((ix, i) => (
-            <mesh key={i} position={[ix, 8.15, 0]}>
-              <cylinderGeometry args={[0.055, 0.072, 0.3, 8]} />
-              <primitive object={porcelainMat} attach="material" />
-            </mesh>
-          ))}
-          {p.hasSwitch && (
-            <group position={[0, 7.35, 0.22]}>
-              <mesh>
-                <boxGeometry args={[1.9, 0.12, 0.14]} />
+      {/* MV 11 kV Spun-Concrete Utility Poles (8.6m tall, steel crossarm + V-braces, 3 porcelain insulators, optional disconnect & underbuilt LV rack) */}
+      {graph.nodes
+        .filter((n) => n.kind === 'mv_pole')
+        .map((p) => {
+          const isSelected = selectedId === p.id;
+          const isTraced = trace.highlightedNodeIds.has(p.id);
+          const isUp = trace.upstreamNodeIds.has(p.id);
+          const isDown = trace.downstreamNodeIds.has(p.id);
+          const ringColor = isSelected
+            ? '#0EA5E9'
+            : isUp
+            ? '#3B82F6'
+            : isDown
+            ? '#10B981'
+            : '#F59E0B';
+
+          return (
+            <group
+              key={p.id}
+              position={p.position}
+              rotation={[0, p.rotationY, 0]}
+              onClick={(e) => {
+                e.stopPropagation();
+                onSelectDistributionItem(p.id);
+              }}
+              onPointerOver={(e) => {
+                e.stopPropagation();
+                document.body.style.cursor = 'pointer';
+              }}
+              onPointerOut={() => {
+                document.body.style.cursor = 'default';
+              }}
+            >
+              {/* Concrete Foundation Collar */}
+              <mesh position={[0, 0.12, 0]} receiveShadow>
+                <cylinderGeometry args={[0.25, 0.31, 0.24, 8]} />
+                <meshStandardMaterial color="#64748B" roughness={0.92} />
+              </mesh>
+              {/* Tapered Spun-Concrete Pole (8.6m) */}
+              <mesh position={[0, graph.config.mvPoleHeightM / 2, 0]} castShadow>
+                <cylinderGeometry args={[0.11, 0.175, graph.config.mvPoleHeightM, 8]} />
+                <primitive object={concretePoleMat} attach="material" />
+              </mesh>
+              {/* Galvanized Steel Crossarm + Diagonal V-Braces */}
+              <mesh position={[0, graph.config.mvCrossarmHeightM, 0]} castShadow>
+                <boxGeometry args={[2.15, 0.13, 0.13]} />
                 <primitive object={steelMat} attach="material" />
               </mesh>
-              {[-0.7, 0, 0.7].map((sx, si) => (
-                <mesh key={si} position={[sx, -0.22, 0.12]} rotation={[0.32, 0, 0]}>
-                  <cylinderGeometry args={[0.025, 0.025, 0.44, 6]} />
-                  <meshStandardMaterial color="#CBD5E1" roughness={0.35} />
-                </mesh>
+              <LatticeBar
+                from={[0, graph.config.mvCrossarmHeightM - 0.58, 0.08]}
+                to={[-0.58, graph.config.mvCrossarmHeightM - 0.04, 0.08]}
+                thickness={0.04}
+                material={steelMat}
+              />
+              <LatticeBar
+                from={[0, graph.config.mvCrossarmHeightM - 0.58, 0.08]}
+                to={[0.58, graph.config.mvCrossarmHeightM - 0.04, 0.08]}
+                thickness={0.04}
+                material={steelMat}
+              />
+              {/* 3 Distinct Porcelain Pin/Post Insulators at exact MV phase offsets */}
+              {graph.config.mvPhaseOffsetsM.map((ix, i) => (
+                <PorcelainBushing
+                  key={i}
+                  position={[ix, graph.config.mvCrossarmHeightM + 0.06, 0]}
+                  height={0.26}
+                  radius={0.048}
+                />
               ))}
+              {/* Optional Pole-Top Air-Break Disconnect Switch + Operating Handle Rod */}
+              {p.hasDisconnectSwitch && (
+                <group position={[0, graph.config.mvCrossarmHeightM - 0.65, 0.2]}>
+                  <mesh castShadow>
+                    <boxGeometry args={[1.75, 0.1, 0.12]} />
+                    <primitive object={steelMat} attach="material" />
+                  </mesh>
+                  {graph.config.mvPhaseOffsetsM.map((sx, si) => (
+                    <mesh key={si} position={[sx * 0.9, -0.18, 0.12]} rotation={[gridOnline ? 0.12 : 0.65, 0, 0]}>
+                      <cylinderGeometry args={[0.02, 0.02, 0.38, 6]} />
+                      <primitive object={copperMat} attach="material" />
+                    </mesh>
+                  ))}
+                  {/* Operating Handle Pipe */}
+                  <mesh position={[0.2, -2.8, 0]}>
+                    <cylinderGeometry args={[0.014, 0.014, 5.4, 6]} />
+                    <primitive object={steelMat} attach="material" />
+                  </mesh>
+                </group>
+              )}
+              {/* Copper Earthing Down-Conductor */}
+              {p.earthing && (
+                <mesh position={[0.19, 3.6, 0]}>
+                  <cylinderGeometry args={[0.012, 0.012, 7.2, 5]} />
+                  <primitive object={copperMat} attach="material" />
+                </mesh>
+              )}
+              {/* Guy / Stay Wire & Anchor Block */}
+              {p.isAngleStay && (
+                <group>
+                  <mesh position={[1.45, 3.75, 0]} rotation={[0, 0, 0.37]}>
+                    <cylinderGeometry args={[0.014, 0.014, 7.8, 5]} />
+                    <primitive object={steelMat} attach="material" />
+                  </mesh>
+                  <mesh position={[2.85, 0.14, 0]}>
+                    <boxGeometry args={[0.38, 0.28, 0.38]} />
+                    <meshStandardMaterial color="#64748B" roughness={0.9} />
+                  </mesh>
+                </group>
+              )}
+              {/* Underbuilt 4-Spool Vertical LV Rack on Shared MV/LV Poles */}
+              {p.underbuiltLv && (
+                <SecondarySpoolRack
+                  position={[0, graph.config.lvRackTopHeightM - 0.33, 0.2]}
+                  steelMat={steelMat}
+                  porcelainMat={porcelainMat}
+                  spacing={graph.config.lvSpoolSpacingM}
+                />
+              )}
+              {/* Pole Identification Tag */}
+              <mesh position={[0, 2.2, 0.18]}>
+                <boxGeometry args={[0.28, 0.14, 0.02]} />
+                <meshStandardMaterial color="#FACC15" roughness={0.5} />
+              </mesh>
+              {/* Selection / Upstream / Downstream Base Highlight */}
+              {(isSelected || isTraced) && (
+                <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.05, 0]}>
+                  <ringGeometry args={[0.45, isSelected ? 0.78 : 0.65, 24]} />
+                  <meshBasicMaterial color={ringColor} side={THREE.DoubleSide} />
+                </mesh>
+              )}
+              {/* Invisible easy-click pole column */}
+              <mesh position={[0, 4.3, 0]}>
+                <cylinderGeometry args={[0.55, 0.55, 8.6, 6]} />
+                <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+              </mesh>
             </group>
-          )}
-          {p.isAngleStay && (
-            <mesh position={[1.45, 3.85, 0]} rotation={[0, 0, 0.35]}>
-              <cylinderGeometry args={[0.018, 0.018, 7.9, 6]} />
-              <primitive object={steelMat} attach="material" />
-            </mesh>
-          )}
-        </group>
-      ))}
+          );
+        })}
 
-      {/* Treated-Wood 0.4 kV Low-Voltage ABC Poles (6.0m tall) */}
-      {LV_POLE_SPECS.map((p) => (
-        <group key={p.id} position={p.position}>
-          <mesh position={[0, 3.0, 0]} castShadow>
-            <cylinderGeometry args={[0.085, 0.125, 6.0, 7]} />
-            <primitive object={woodPoleMat} attach="material" />
-          </mesh>
-          <mesh position={[0, 5.65, 0.11]}>
-            <boxGeometry args={[0.14, 0.72, 0.16]} />
-            <primitive object={steelMat} attach="material" />
-          </mesh>
-        </group>
-      ))}
+      {/* Standalone 0.4 kV LV Utility Poles (6.2m tall, 4-spool vertical secondary rack, ID tag) */}
+      {graph.nodes
+        .filter((n) => n.kind === 'lv_pole')
+        .map((p) => {
+          const isSelected = selectedId === p.id;
+          const isTraced = trace.highlightedNodeIds.has(p.id);
+          const isUp = trace.upstreamNodeIds.has(p.id);
+          const isDown = trace.downstreamNodeIds.has(p.id);
+          const ringColor = isSelected
+            ? '#0EA5E9'
+            : isUp
+            ? '#3B82F6'
+            : isDown
+            ? '#10B981'
+            : '#F59E0B';
 
-      {/* Catenary-Sagged, Street-Aligned 11 kV MV & 0.4 kV LV Overhead Conductor Spans */}
-      {spanPolylines.map((span) => {
-        const touchesSelected =
-          span.fromAssetId === selectedAssetId ||
-          span.toAssetId === selectedAssetId ||
-          ((upstreamIds.has(span.fromAssetId) || span.fromAssetId === selectedAssetId) &&
-            (upstreamIds.has(span.toAssetId) || span.toAssetId === selectedAssetId)) ||
-          ((downstreamIds.has(span.fromAssetId) || span.fromAssetId === selectedAssetId) &&
-            (downstreamIds.has(span.toAssetId) || span.toAssetId === selectedAssetId));
+          return (
+            <group
+              key={p.id}
+              position={p.position}
+              rotation={[0, p.rotationY, 0]}
+              onClick={(e) => {
+                e.stopPropagation();
+                onSelectDistributionItem(p.id);
+              }}
+              onPointerOver={(e) => {
+                e.stopPropagation();
+                document.body.style.cursor = 'pointer';
+              }}
+              onPointerOut={() => {
+                document.body.style.cursor = 'default';
+              }}
+            >
+              <mesh position={[0, 0.09, 0]} receiveShadow>
+                <cylinderGeometry args={[0.19, 0.23, 0.18, 8]} />
+                <meshStandardMaterial color="#64748B" roughness={0.92} />
+              </mesh>
+              <mesh position={[0, graph.config.lvPoleHeightM / 2, 0]} castShadow>
+                <cylinderGeometry args={[0.085, 0.125, graph.config.lvPoleHeightM, 7]} />
+                <primitive object={woodPoleMat} attach="material" />
+              </mesh>
+              <SecondarySpoolRack
+                position={[0, graph.config.lvRackTopHeightM - 0.33, 0.14]}
+                steelMat={steelMat}
+                porcelainMat={porcelainMat}
+                spacing={graph.config.lvSpoolSpacingM}
+              />
+              <mesh position={[0, 1.9, 0.12]}>
+                <boxGeometry args={[0.22, 0.12, 0.02]} />
+                <meshStandardMaterial color="#E2E8F0" roughness={0.5} />
+              </mesh>
+              {(isSelected || isTraced) && (
+                <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.05, 0]}>
+                  <ringGeometry args={[0.38, isSelected ? 0.68 : 0.56, 24]} />
+                  <meshBasicMaterial color={ringColor} side={THREE.DoubleSide} />
+                </mesh>
+              )}
+              <mesh position={[0, 3.1, 0]}>
+                <cylinderGeometry args={[0.45, 0.45, 6.2, 6]} />
+                <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+              </mesh>
+            </group>
+          );
+        })}
 
-        const baseColor = span.voltageClass === 'MV' ? '#38BDF8' : '#94A3B8';
-        const lineColor = touchesSelected ? '#22D3EE' : baseColor;
-        const lineWidth = touchesSelected ? 3.2 : span.voltageClass === 'MV' ? 2.1 : 1.25;
-
+      {/* Individual Multi-Wire 11 kV (3 bare wires), 0.4 kV (4 wires: 3 phase + neutral), and Orthogonal Service Drops */}
+      {graph.segments.map((seg) => {
+        const fromNode = nodeById.get(seg.fromNodeId);
+        const toNode = nodeById.get(seg.toNodeId);
+        if (!fromNode || !toNode) return null;
         return (
-          <Line
-            key={span.id}
-            points={span.points}
-            color={lineColor}
-            lineWidth={lineWidth}
-            transparent={!touchesSelected}
-            opacity={touchesSelected ? 0.96 : 0.78}
+          <ClickableConductorSpan
+            key={seg.id}
+            segment={seg}
+            fromNode={fromNode}
+            toNode={toNode}
+            graph={graph}
+            isSelected={selectedId === seg.id}
+            isUpstream={trace.upstreamSegmentIds.has(seg.id)}
+            isDownstream={trace.downstreamSegmentIds.has(seg.id)}
+            gridOnline={gridOnline}
+            floodActive={floodActive}
+            onSelect={onSelectDistributionItem}
           />
         );
       })}

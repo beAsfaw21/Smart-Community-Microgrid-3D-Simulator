@@ -73,6 +73,7 @@ class SimulationParamsPayload(BaseModel):
     gridImportLimitKw: float = 250.0
     durationHours: int = 24
     minHouseholdEquityFloorPct: float = 30.0
+    distributionTopology: str = "radial"
 
 
 class SimulateRequest(BaseModel):
@@ -94,19 +95,23 @@ def health() -> Dict[str, object]:
 
 
 def run_pandapower_radial_check(
-    p_b1_kw: float, p_b2_kw: float, p_b3_kw: float, grid_online: bool
+    p_b1_kw: float, p_b2_kw: float, p_b3_kw: float, grid_online: bool, distribution_topology: str = "radial"
 ) -> Dict[str, float]:
     """
     Runs a 4-bus 11/0.4 kV AC load flow check using pandapower when installed.
+    Supports both radial (default) and ring backup tie topologies.
     """
+    is_ring = distribution_topology == "ring"
     if not HAS_PANDAPOWER:
-        # Linear radial voltage approximation fallback
+        # Linear radial / ring voltage approximation fallback
         loading = (p_b1_kw + p_b2_kw + p_b3_kw) / 500.0
+        drop_factor = 0.72 if is_ring else 1.0
+        loss_factor = 0.86 if is_ring else 1.0
         return {
-            "v_b1_pu": round(max(0.90, 1.0 - 0.025 * loading), 4),
-            "v_b2_pu": round(max(0.90, 1.0 - 0.035 * loading), 4),
-            "v_b3_pu": round(max(0.88, 1.0 - 0.048 * loading), 4),
-            "losses_kw": round(0.03 * (p_b1_kw + p_b2_kw + p_b3_kw), 3),
+            "v_b1_pu": round(max(0.90, 1.0 - 0.025 * loading * drop_factor), 4),
+            "v_b2_pu": round(max(0.90, 1.0 - 0.035 * loading * drop_factor), 4),
+            "v_b3_pu": round(max(0.88, 1.0 - 0.048 * loading * drop_factor), 4),
+            "losses_kw": round(0.03 * (p_b1_kw + p_b2_kw + p_b3_kw) * loss_factor, 3),
         }
 
     net = pp.create_empty_network(sn_mva=0.5)
@@ -130,6 +135,11 @@ def run_pandapower_radial_check(
         net, from_bus=b2, to_bus=b3, length_km=0.14,
         r_ohm_per_km=0.35, x_ohm_per_km=0.08, c_nf_per_km=0.0, max_i_ka=0.40,
     )
+    if is_ring:
+        pp.create_line_from_parameters(
+            net, from_bus=b1, to_bus=b3, length_km=0.22,
+            r_ohm_per_km=0.32, x_ohm_per_km=0.08, c_nf_per_km=0.0, max_i_ka=0.40,
+        )
 
     pp.create_load(net, bus=b1, p_mw=p_b1_kw / 1000.0, q_mvar=(p_b1_kw * 0.25) / 1000.0)
     pp.create_load(net, bus=b2, p_mw=p_b2_kw / 1000.0, q_mvar=(p_b2_kw * 0.25) / 1000.0)
@@ -229,8 +239,16 @@ def solve_pyomo_equity_dispatch(
 
 
 @app.post("/network-check")
-def network_check(p_b1_kw: float = 55.0, p_b2_kw: float = 75.0, p_b3_kw: float = 65.0, grid_online: bool = True):
+def network_check(
+    p_b1_kw: float = 55.0,
+    p_b2_kw: float = 75.0,
+    p_b3_kw: float = 65.0,
+    grid_online: bool = True,
+    distribution_topology: str = "radial",
+):
     return {
         "engine": "pandapower" if HAS_PANDAPOWER else "linear-approximation-fallback",
-        "results": run_pandapower_radial_check(p_b1_kw, p_b2_kw, p_b3_kw, grid_online),
+        "results": run_pandapower_radial_check(
+            p_b1_kw, p_b2_kw, p_b3_kw, grid_online, distribution_topology
+        ),
     }

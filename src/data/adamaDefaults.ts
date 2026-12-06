@@ -57,6 +57,7 @@ export const DEFAULT_SIMULATION_PARAMS: SimulationParams = {
   emergencySurgeActive: false,
   outageStartHour: 6,
   outageDurationHours: 0,
+  distributionTopology: 'radial',
 };
 
 export const ADAMA_ASSETS: MicrogridAsset[] = [

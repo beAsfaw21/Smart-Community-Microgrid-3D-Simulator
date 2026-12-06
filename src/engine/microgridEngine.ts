@@ -733,17 +733,21 @@ export function runMicrogridSimulation(
     const txPowerKva = Math.abs(gridToLoadsKw + gridToBatteryKw - gridExportKw) * 1.05;
     const transformerLoadingPct = Math.round((txPowerKva / 500) * 1000) / 10;
 
+    const isRingTopology = params.distributionTopology === 'ring';
+    const ringDropFactor = isRingTopology ? 0.72 : 1.0;
+    const ringLossFactor = isRingTopology ? 0.86 : 1.0;
+
     const busLoadingRatio = clamp(totalServedKw / 380, 0, 1.4);
     const renewSupportBoost = clamp((renewToLoadsKw + batteryToLoadsKw) / 300, 0, 1) * 0.015;
     const vB0 = pre.gridOnline ? 1.0 - transformerLoadingPct * 0.00018 : 0.0;
-    const vB1 = clamp((pre.gridOnline ? 0.995 : 1.002) - busLoadingRatio * 0.022 + renewSupportBoost, 0.91, 1.04);
-    const vB2 = clamp((pre.gridOnline ? 0.99 : 0.996) - busLoadingRatio * 0.031 + renewSupportBoost, 0.90, 1.04);
+    const vB1 = clamp((pre.gridOnline ? 0.995 : 1.002) - busLoadingRatio * 0.022 * ringDropFactor + renewSupportBoost, 0.91, 1.04);
+    const vB2 = clamp((pre.gridOnline ? 0.99 : 0.996) - busLoadingRatio * 0.031 * ringDropFactor + renewSupportBoost, 0.90, 1.04);
     const vB3 = params.floodSeverityActive
       ? 0.0
-      : clamp((pre.gridOnline ? 0.985 : 0.988) - busLoadingRatio * 0.044 + renewSupportBoost * 0.6, 0.88, 1.03);
+      : clamp((pre.gridOnline ? 0.985 : 0.988) - busLoadingRatio * 0.044 * ringDropFactor + renewSupportBoost * 0.6, 0.88, 1.03);
 
     const feederFlowKw = gridToLoadsKw + renewToLoadsKw * 0.55 + batteryToLoadsKw * 0.55;
-    const distributionLossesKw = Math.round((0.028 * feederFlowKw * (0.7 + 0.5 * busLoadingRatio)) * 100) / 100;
+    const distributionLossesKw = Math.round((0.028 * feederFlowKw * (0.7 + 0.5 * busLoadingRatio) * ringLossFactor) * 100) / 100;
 
     let networkStatus: HourlySimulationStep['networkStatus'] = 'Nominal';
     if (params.floodSeverityActive) {

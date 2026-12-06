@@ -114,23 +114,14 @@ const AnimatedFlowTrack: React.FC<{ path: FlowPath; speedMult: number; isPlaying
   if (path.powerKw <= 0.2 || path.points.length < 2) return null;
 
   return (
-    <group>
-      <Line
-        points={path.points}
-        color={path.color}
-        lineWidth={Math.min(2.8, 1.3 + path.powerKw / 120)}
-        transparent
-        opacity={0.78}
-      />
-      <instancedMesh
-        ref={meshRef}
-        args={[undefined, undefined, particleCount]}
-        frustumCulled={false}
-      >
-        <sphereGeometry args={[0.85, 8, 8]} />
-        <meshBasicMaterial color={path.color} />
-      </instancedMesh>
-    </group>
+    <instancedMesh
+      ref={meshRef}
+      args={[undefined, undefined, particleCount]}
+      frustumCulled={false}
+    >
+      <sphereGeometry args={[0.72, 8, 8]} />
+      <meshBasicMaterial color={path.color} />
+    </instancedMesh>
   );
 };
 

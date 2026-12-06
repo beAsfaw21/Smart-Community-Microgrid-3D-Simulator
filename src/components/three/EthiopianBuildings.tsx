@@ -12,19 +12,26 @@ interface BuildingRenderProps {
   windowIntensity: number;
 }
 
-// Shared wall-mounted smart meter & weatherhead service conduit
-const ServiceMeterBox: React.FC<{ position: [number, number, number]; isPowered?: boolean }> = ({
-  position,
-  isPowered = true,
-}) => (
-  <group position={position}>
+// Shared wall-mounted smart meter & gooseneck weatherhead service conduit
+const ServiceMeterBox: React.FC<{
+  position: [number, number, number];
+  rotationY?: number;
+  isPowered?: boolean;
+}> = ({ position, rotationY = 0, isPowered = true }) => (
+  <group position={position} rotation={[0, rotationY, 0]}>
     <mesh castShadow>
       <boxGeometry args={[0.38, 0.52, 0.16]} />
       <meshStandardMaterial color="#CBD5E1" roughness={0.45} metalness={0.35} />
     </mesh>
-    <mesh position={[0, 0.8, -0.02]}>
-      <cylinderGeometry args={[0.025, 0.025, 1.4, 6]} />
+    {/* Vertical galvanized service riser mast */}
+    <mesh position={[0, 0.72, -0.02]}>
+      <cylinderGeometry args={[0.026, 0.026, 1.24, 6]} />
       <meshStandardMaterial color="#64748B" metalness={0.7} roughness={0.35} />
+    </mesh>
+    {/* Gooseneck weatherhead cap where overhead service drop terminates */}
+    <mesh position={[0, 1.32, 0.04]} rotation={[Math.PI / 3, 0, 0]}>
+      <cylinderGeometry args={[0.045, 0.03, 0.16, 6]} />
+      <meshStandardMaterial color="#334155" metalness={0.65} roughness={0.4} />
     </mesh>
     <mesh position={[0, 0.06, 0.085]}>
       <boxGeometry args={[0.2, 0.14, 0.02]} />
@@ -613,6 +620,9 @@ export const ResidentialClusterModel: React.FC<{
           </group>
         );
       })}
+      {variant === 'bldg_res_north' && <ServiceMeterBox position={[0, 1.3, 5.82]} />}
+      {variant === 'bldg_res_south' && <ServiceMeterBox position={[0, 1.3, -5.82]} rotationY={Math.PI} />}
+      {variant === 'bldg_res_east' && <ServiceMeterBox position={[-6.82, 1.3, 0]} rotationY={-Math.PI / 2} />}
     </group>
   );
 };

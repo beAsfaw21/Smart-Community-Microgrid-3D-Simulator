@@ -8,6 +8,12 @@ import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import { DEFAULT_SIMULATION_PARAMS } from '../../data/adamaDefaults';
 import { getConnectedAssetIds } from '../../engine/networkTopology';
 import {
+  DistributionTraceResult,
+  buildDistributionNetwork,
+  isDistributionSelectionId,
+  traceDistributionSelection,
+} from '../../engine/distributionNetwork';
+import {
   HourlySimulationStep,
   ImportedGeoFeature,
   MicrogridAsset,
@@ -57,6 +63,7 @@ export type CameraModeId =
   | 'street'
   | 'transmission'
   | 'substation'
+  | 'pole_tx'
   | 'electrical'
   | 'renewables'
   | 'ai_control'
@@ -69,9 +76,10 @@ const CAMERA_MODES: Record<
   aerial: { pos: [-135, 92, 165], target: [-6, 2, -6], label: 'Wide Aerial' },
   overview: { pos: [130, 118, 175], target: [-10, 2, -6], label: 'High Overview' },
   topdown: { pos: [-12, 305, 14], target: [-12, 0, -4], label: 'Top-Down Plan' },
-  street: { pos: [-2.4, 1.8, 38], target: [-2.4, 2.2, -16], label: 'Street Walk' },
+  street: { pos: [-2.4, 2.0, 34], target: [-2.4, 3.2, -16], label: 'Street Walk' },
   transmission: { pos: [-62, 34, 48], target: [-112, 14, -36], label: 'TX Corridor' },
   substation: { pos: [-78, 22, 74], target: [-112, 4.5, 44], label: 'Substation' },
+  pole_tx: { pos: [2.5, 7.6, 21.5], target: [10, 5.2, 10], label: 'Pole Tx T2' },
   electrical: { pos: [-45, 76, 112], target: [-8, 2, 0], label: 'Distribution' },
   renewables: { pos: [-88, 48, 128], target: [8, 8, -4], label: 'Renewables' },
   ai_control: { pos: [-22, 2.9, -10.5], target: [-22, 2.3, -22], label: 'AI Control' },
@@ -197,7 +205,10 @@ const SceneEnvironmentAndRig: React.FC<{
     const preset = CAMERA_MODES[cameraMode];
     desiredPosRef.current.set(...preset.pos);
     desiredTargetRef.current.set(...preset.target);
-    if (controlsRef.current && (isSoftwareGl || cameraMode === 'street' || cameraMode === 'ai_control')) {
+    if (
+      controlsRef.current &&
+      (isSoftwareGl || cameraMode === 'street' || cameraMode === 'ai_control' || cameraMode === 'pole_tx')
+    ) {
       camera.position.copy(desiredPosRef.current);
       controlsRef.current.target.copy(desiredTargetRef.current);
       controlsRef.current.update();
@@ -297,7 +308,7 @@ const SceneEnvironmentAndRig: React.FC<{
         enableDamping={!isSoftwareGl}
         dampingFactor={0.07}
         maxPolarAngle={cameraMode === 'street' ? Math.PI / 1.75 : Math.PI / 2.06}
-        minDistance={cameraMode === 'street' || cameraMode === 'ai_control' ? 0.5 : 8}
+        minDistance={cameraMode === 'street' || cameraMode === 'ai_control' || cameraMode === 'pole_tx' ? 0.5 : 8}
         maxDistance={460}
         target={[-6, 2, -6]}
         onStart={() => {
@@ -392,6 +403,7 @@ interface AdamaNeighborhoodSceneProps {
   step: HourlySimulationStep;
   allSteps?: HourlySimulationStep[];
   params?: SimulationParams;
+  onUpdateParams?: (patch: Partial<SimulationParams>) => void;
   selectedAssetId: string;
   onSelectAsset: (id: string) => void;
   cloudCoverPct: number;
@@ -407,6 +419,7 @@ export const AdamaNeighborhoodScene: React.FC<AdamaNeighborhoodSceneProps> = ({
   step,
   allSteps = [step],
   params = DEFAULT_SIMULATION_PARAMS,
+  onUpdateParams,
   selectedAssetId,
   onSelectAsset,
   cloudCoverPct,
@@ -419,8 +432,9 @@ export const AdamaNeighborhoodScene: React.FC<AdamaNeighborhoodSceneProps> = ({
   const isSoftwareGl = useMemo(() => detectSoftwareWebGL(), []);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [showLabels, setShowLabels] = useState(true);
-  const [showProvenanceRings, setShowProvenanceRings] = useState(true);
-  const [showCommsNetwork, setShowCommsNetwork] = useState(true);
+  const [showProvenanceRings, setShowProvenanceRings] = useState(false);
+  const [showCommsNetwork, setShowCommsNetwork] = useState(false);
+  const [showFlows, setShowFlows] = useState(false);
   const [showBuildings, setShowBuildings] = useState(true);
   const [showTerrain, setShowTerrain] = useState(true);
   const [cameraMode, setCameraMode] = useState<CameraModeId>('aerial');
@@ -429,29 +443,65 @@ export const AdamaNeighborhoodScene: React.FC<AdamaNeighborhoodSceneProps> = ({
   const [measurePoints, setMeasurePoints] = useState<[number, number, number][]>([]);
   const [contextLost, setContextLost] = useState(false);
 
+  const topologyMode = params.distributionTopology ?? 'radial';
   const isNight = step.hourOfDay < 6 || step.hourOfDay > 18;
   const undergroundView = cameraMode === 'underground';
 
-  const connectedSets = useMemo(
-    () => getConnectedAssetIds(selectedAssetId, assets),
-    [selectedAssetId, assets]
+  const distributionGraph = useMemo(
+    () => buildDistributionNetwork(topologyMode),
+    [topologyMode]
   );
+
+  const isDistributionSelected = useMemo(
+    () => isDistributionSelectionId(selectedAssetId, distributionGraph),
+    [selectedAssetId, distributionGraph]
+  );
+
+  const emptyTrace = useMemo<DistributionTraceResult>(
+    () => ({
+      selectionId: selectedAssetId,
+      upstreamNodeIds: new Set(),
+      downstreamNodeIds: new Set(),
+      upstreamSegmentIds: new Set(),
+      downstreamSegmentIds: new Set(),
+      highlightedSegmentIds: new Set(),
+      highlightedNodeIds: new Set(),
+      connectedAssetIds: new Set(),
+    }),
+    [selectedAssetId]
+  );
+
+  const distributionTrace = useMemo(
+    () =>
+      isDistributionSelected
+        ? traceDistributionSelection(selectedAssetId, distributionGraph)
+        : emptyTrace,
+    [isDistributionSelected, selectedAssetId, distributionGraph, emptyTrace]
+  );
+
+  const connectedSets = useMemo(() => {
+    const assetSets = getConnectedAssetIds(selectedAssetId, assets);
+    for (const cid of distributionTrace.connectedAssetIds) {
+      if (cid !== selectedAssetId) {
+        assetSets.downstream.add(cid);
+      }
+    }
+    return assetSets;
+  }, [selectedAssetId, assets, distributionTrace]);
 
   const handleModeClick = (id: CameraModeId) => {
     setCameraMode(id);
     setModeVersion((v) => v + 1);
-    if (id === 'electrical') {
-      setShowBuildings(false);
-    } else {
-      setShowBuildings(true);
-      setShowTerrain(true);
-    }
+    setShowBuildings(true);
+    setShowTerrain(true);
     if (id === 'ai_control') {
       onSelectAsset('control_centre');
     } else if (id === 'substation') {
       onSelectAsset('substation_eeu');
     } else if (id === 'transmission') {
       onSelectAsset('hv_corridor_132');
+    } else if (id === 'pole_tx') {
+      onSelectAsset('tx_pole_b2_community');
     } else if (id === 'renewables') {
       onSelectAsset('wind_turbine_north');
     }
@@ -529,10 +579,15 @@ export const AdamaNeighborhoodScene: React.FC<AdamaNeighborhoodSceneProps> = ({
             />
 
             <OverheadDistributionNetwork
-              selectedAssetId={selectedAssetId}
-              upstreamIds={connectedSets.upstream}
-              downstreamIds={connectedSets.downstream}
+              graph={distributionGraph}
+              trace={distributionTrace}
+              selectedId={selectedAssetId}
+              gridOnline={step.gridConnected}
+              floodActive={floodActive}
               visible={!undergroundView}
+              onSelectDistributionItem={(id) => {
+                if (!measureMode) onSelectAsset(id);
+              }}
             />
 
             <CommunicationNetworkOverlay
@@ -558,7 +613,7 @@ export const AdamaNeighborhoodScene: React.FC<AdamaNeighborhoodSceneProps> = ({
                   isUpstream={connectedSets.upstream.has(asset.id)}
                   isDownstream={connectedSets.downstream.has(asset.id)}
                   showLabels={showLabels}
-                  suppressLabels={cameraMode === 'ai_control' || cameraMode === 'street'}
+                  suppressLabels={cameraMode === 'ai_control' || cameraMode === 'street' || cameraMode === 'pole_tx'}
                   showProvenanceRings={showProvenanceRings}
                   showBuildings={showBuildings}
                   isNight={isNight}
@@ -572,12 +627,14 @@ export const AdamaNeighborhoodScene: React.FC<AdamaNeighborhoodSceneProps> = ({
               );
             })}
 
-            <EnergyFlowParticles
-              step={step}
-              speedMult={speedMult}
-              floodActive={floodActive}
-              isPlaying={isPlaying}
-            />
+            {showFlows && (
+              <EnergyFlowParticles
+                step={step}
+                speedMult={speedMult}
+                floodActive={floodActive}
+                isPlaying={isPlaying}
+              />
+            )}
           </group>
 
           <MeasureDistanceOverlay points={measurePoints} />
@@ -631,6 +688,19 @@ export const AdamaNeighborhoodScene: React.FC<AdamaNeighborhoodSceneProps> = ({
           </button>
           <button
             type="button"
+            aria-pressed={showFlows}
+            title={showFlows ? 'Hide Energy Flow Pulses' : 'Show Energy Flow Pulses'}
+            onClick={() => setShowFlows((v) => !v)}
+            className={`px-1.5 py-0.5 text-[10px] font-medium rounded border whitespace-nowrap ${
+              showFlows
+                ? 'bg-emerald-500/20 text-emerald-200 border-emerald-500/40'
+                : 'text-slate-400 border-transparent hover:text-slate-200'
+            }`}
+          >
+            Flows
+          </button>
+          <button
+            type="button"
             aria-pressed={showCommsNetwork}
             title={showCommsNetwork ? 'Hide SCADA Communication Links' : 'Show SCADA Communication Links'}
             onClick={() => setShowCommsNetwork((v) => !v)}
@@ -668,6 +738,25 @@ export const AdamaNeighborhoodScene: React.FC<AdamaNeighborhoodSceneProps> = ({
           >
             Rings
           </button>
+          {onUpdateParams && (
+            <button
+              type="button"
+              aria-pressed={topologyMode === 'ring'}
+              title="Toggle 11 kV Distribution Feeder Topology (Radial vs Ring Backup)"
+              onClick={() =>
+                onUpdateParams({
+                  distributionTopology: topologyMode === 'ring' ? 'radial' : 'ring',
+                })
+              }
+              className={`px-1.5 py-0.5 text-[10px] font-medium rounded border whitespace-nowrap ${
+                topologyMode === 'ring'
+                  ? 'bg-cyan-500/20 text-cyan-200 border-cyan-500/40'
+                  : 'bg-slate-800 text-slate-200 border-slate-700'
+              }`}
+            >
+              {topologyMode === 'ring' ? 'Ring Backup' : 'Radial 11kV'}
+            </button>
+          )}
           <button
             type="button"
             aria-pressed={measureMode}
@@ -705,18 +794,18 @@ export const AdamaNeighborhoodScene: React.FC<AdamaNeighborhoodSceneProps> = ({
       )}
 
       {/* Bottom-Right Compact Legend */}
-      <div className="hidden lg:flex absolute bottom-3 right-3 z-10 flex-col gap-1.5 bg-[#0B0F17]/95 border border-slate-800 rounded-md px-3 py-2 text-[11px] text-slate-300 max-w-[290px]">
+      <div className="hidden lg:flex absolute bottom-3 right-3 z-10 flex-col gap-1.5 bg-[#0B0F17]/95 border border-slate-800 rounded-md px-3 py-2 text-[11px] text-slate-300 max-w-[345px]">
         <div className="font-semibold text-slate-200 text-[11px] tracking-tight">
-          Conductors, Flows & SCADA Comms
+          Physical Distribution & Telemetry
         </div>
         <div className="grid grid-cols-2 gap-x-3 gap-y-1">
           <div className="flex items-center gap-1.5">
-            <span className="w-2.5 h-1 rounded-sm shrink-0 bg-[#38BDF8]" />
-            <span className="truncate">HV/MV 11 kV Feeder</span>
+            <span className="w-2.5 h-1 rounded-sm shrink-0 bg-[#AEB8C4]" />
+            <span className="whitespace-nowrap">11 kV 3-Phase Bare Al</span>
           </div>
           <div className="flex items-center gap-1.5">
-            <span className="w-2.5 h-1 rounded-sm shrink-0 bg-[#94A3B8]" />
-            <span className="truncate">LV 0.4 kV Network</span>
+            <span className="w-2.5 h-1 rounded-sm shrink-0 bg-[#272E38] border border-slate-500" />
+            <span className="whitespace-nowrap">0.4 kV 4-Wire + Drop</span>
           </div>
           <div className="flex items-center gap-1.5">
             <span className="w-2.5 h-1 rounded-sm shrink-0" style={{ backgroundColor: FLOW_COLORS.pvToLoads }} />
@@ -734,14 +823,6 @@ export const AdamaNeighborhoodScene: React.FC<AdamaNeighborhoodSceneProps> = ({
             <span className="w-2.5 h-1 rounded-sm shrink-0" style={{ backgroundColor: FLOW_COLORS.gridToLoads }} />
             <span className="truncate">Grid Import</span>
           </div>
-          <div className="flex items-center gap-1.5">
-            <span className="w-2.5 h-1 rounded-sm shrink-0" style={{ backgroundColor: FLOW_COLORS.pvToBess }} />
-            <span className="truncate">BESS Charging</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span className="w-2.5 h-1 rounded-sm shrink-0" style={{ backgroundColor: FLOW_COLORS.comms }} />
-            <span className="truncate">SCADA Telemetry</span>
-          </div>
         </div>
         <div className="border-t border-slate-800 pt-1.5 mt-0.5 grid grid-cols-2 gap-x-2 gap-y-1 text-[10px] text-slate-400">
           {(Object.keys(LAYER_CLASS_COLORS) as (keyof typeof LAYER_CLASS_COLORS)[]).map((k) => (
@@ -757,8 +838,8 @@ export const AdamaNeighborhoodScene: React.FC<AdamaNeighborhoodSceneProps> = ({
       </div>
 
       {/* Bottom-Left Synthetic Geography Reminder */}
-      <div className="absolute bottom-3 left-3 z-10 px-2.5 py-1 rounded bg-[#0B0F17]/90 border border-slate-800 text-[10px] text-slate-400">
-        Adama synthetic research model · Click any transformer, sensor, wind turbine or control station to inspect
+      <div className="absolute bottom-3 left-3 z-10 px-2.5 py-1 rounded bg-[#0B0F17]/90 border border-slate-800 text-[10px] text-slate-400 lg:max-w-[calc(100%-370px)] truncate">
+        Adama synthetic research model · Click any pole, conductor span, transformer, building or control station to inspect
       </div>
     </div>
   );
